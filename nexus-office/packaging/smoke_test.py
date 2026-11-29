@@ -93,7 +93,7 @@ def main() -> int:
             fl = {}
             for _ in range(90):
                 fl = call("/api/freellmapi", timeout=15)
-                if fl.get("responde") and fl.get("clave_puesta"):
+                if fl.get("responde") and fl.get("clave_puesta") and str(fl.get("contesta", "")).startswith("freellmapi:"):
                     break
                 time.sleep(1)
             print(json.dumps({k: fl.get(k) for k in ("es_principal", "arrancar", "en_marcha", "responde", "clave_puesta",

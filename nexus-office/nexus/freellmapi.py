@@ -197,6 +197,11 @@ class FreeLLMAPI:
                 if k != self.clave():
                     self._set("clave", k)
                     L.info("Clave unica de FreeLLMAPI copiada a Ajustes")
+                elif self.al_cambiar:
+                    try:
+                        self.al_cambiar()   # ya responde: que el motor lo vea ya (sin esperar a su cache)
+                    except Exception:  # noqa: BLE001
+                        pass
                 return
 
     def sincronizar_clave(self) -> bool:
