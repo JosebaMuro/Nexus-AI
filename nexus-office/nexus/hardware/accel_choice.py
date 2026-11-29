@@ -113,7 +113,7 @@ def options(services) -> dict:
                          "android": android()},
             "profile": {"accelerator": services.profile["accelerator"], "device": services.profile["device_name"],
                         "gpu_layers": services.profile["llm"]["gpu_layers"]},
-            "effective": eff, "selected": llm.select()[0]}
+            "effective": eff, "selected": llm.select(local=True)[0]}
 
 
 def _engine_state(services, engine: str) -> tuple[bool, str]:
@@ -179,7 +179,7 @@ def apply(services, engine: str = "auto", accel: str = "auto", remember: bool = 
     if p["note"]:
         notes.insert(0, p["note"])
     return {"engine": engine, "accel": accel, "ok": p["ok"] and not notes, "note": "; ".join(notes), "variant": p["variant"],
-            "selected": services.llm.select()[0], "profile": {"accelerator": profile["accelerator"],
+            "selected": services.llm.select(local=True)[0], "profile": {"accelerator": profile["accelerator"],
                                                                "gpu_layers": profile["llm"]["gpu_layers"]}}
 
 
