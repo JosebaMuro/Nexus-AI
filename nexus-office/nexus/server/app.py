@@ -522,11 +522,11 @@ def create_app(services: Services | None = None) -> FastAPI:
         """Carga el modelo con la eleccion actual, genera unas palabras y dice donde se ha ejecutado y a que velocidad."""
         from ..hardware.accel_choice import options
         s = S()
-        backend = s.llm.select()[0]
+        backend, model = s.llm.select(local=True)   # el motor local elegido (FreeLLMAPI se prueba en su panel)
         t0 = time.time()
         try:
-            text = await asyncio.to_thread(lambda: s.llm.complete("Responde solo: hola", max_tokens=16, temperature=0,
-                                                                  reasoning="off"))
+            text = await asyncio.to_thread(lambda: s.llm.complete("Responde solo: hola", f"{backend}:{model}",
+                                                                  max_tokens=16, temperature=0, reasoning="off"))
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "backend": backend, "error": str(e)[:400], **options(s)}
         st = getattr(s.llm.backends.get(backend), "last_stats", None) or {}

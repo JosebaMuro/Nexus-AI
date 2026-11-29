@@ -17,7 +17,15 @@ def registrar(app, S, require_admin) -> None:
 
     @app.get("/api/freellmapi")
     async def freellmapi_estado():
-        return await asyncio.to_thread(fl().estado)
+        def leer():
+            s = S()
+            e = fl().estado()
+            # quien contesta ahora y el modelo local de respaldo (si FreeLLMAPI no responde)
+            e["contesta"] = ":".join(s.llm.select())
+            e["respaldo"] = ":".join(s.llm.select(local=True))
+            e["ultimo_fallo"] = s.llm.fl_ultimo_error
+            return e
+        return await asyncio.to_thread(leer)
 
     @app.post("/api/freellmapi/ajustes", dependencies=admin)
     async def freellmapi_ajustes(body: dict = Body(...)):
@@ -74,11 +82,15 @@ def registrar(app, S, require_admin) -> None:
     @app.post("/api/freellmapi/usar", dependencies=admin)
     def freellmapi_usar(principal: bool = Body(True, embed=True)):
         """principal=True: FreeLLMAPI responde por defecto (llm.default_model = freellmapi:<modelo>).
-        principal=False: vuelve a los modelos locales (el mejor para este hardware)."""
+        principal=False: vuelve al modelo local de antes (freellmapi.previo; vacio = el mejor para este hardware)."""
         s = S()
         if principal:
+            actual = str(s.config.get("llm.default_model", "") or "")
+            if not actual.startswith("freellmapi:"):
+                s.config.set("freellmapi.previo", actual)
             s.config.set("llm.default_model", f"freellmapi:{s.config.get('freellmapi.modelo', 'auto') or 'auto'}")
         elif str(s.config.get("llm.default_model", "")).startswith("freellmapi:"):
-            s.config.set("llm.default_model", "")
+            previo = str(s.config.get("freellmapi.previo", "") or "")
+            s.config.set("llm.default_model", "" if previo.startswith("freellmapi:") else previo)
         s.llm.actualizar_freellmapi()
         return {"estado": fl().estado(), "llm": s.llm.status()}

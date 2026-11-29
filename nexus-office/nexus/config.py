@@ -168,13 +168,16 @@ DEFAULTS: dict[str, Any] = {
     # FreeLLMAPI (github.com/tashfeenahmed/freellmapi, el del proyecto «9000 tokens»): pasarela /v1 compatible con
     # OpenAI que junta los planes gratis de muchos proveedores. Va incluida en los instaladores de escritorio
     # (bundled/runtimes/freellmapi) y se puede arrancar desde Ajustes, o usar una que ya este en marcha (url).
-    # Se elige como modelo con «freellmapi:<modelo>» (auto = el mejor disponible); nunca es respaldo automatico.
+    # Desde la 4.4.1 es el modelo principal (llm.default_model = «freellmapi:auto») en los equipos que la llevan y
+    # arranca sola; si no responde (sin internet o sin claves de proveedores) contesta el modelo local (previo).
     "freellmapi": {"url": "http://127.0.0.1:3001/v1",   # endpoint /v1 (la app de escritorio usa el puerto 31415)
                    "clave": "",                         # clave unica (panel web > Keys); se copia sola si la incluida
                    "modelo": "auto",
-                   "arrancar": False,                   # arrancar la incluida al abrir Agente IA
+                   "arrancar": True,                    # arrancar la incluida al abrir Agente IA
                    "red": False,                        # escuchar en la red local (moviles y otros equipos)
-                   "clave_cifrado": ""},                # ENCRYPTION_KEY de la incluida (se genera sola)
+                   "clave_cifrado": "",
+                   "predeterminado": False,             # ya se puso como modelo principal (una sola vez)
+                   "previo": ""},                       # modelo local de antes (vuelve con «modelos locales»)                # ENCRYPTION_KEY de la incluida (se genera sola)
     # conversaciones largas: resumen progresivo y notas fijas; parte de n_ctx que se dedica a la conversacion
     "hilo": {"activo": True, "pct_contexto": 45},
     # MCP: servidor (POST /mcp y «nexus mcp») y cliente de servidores externos

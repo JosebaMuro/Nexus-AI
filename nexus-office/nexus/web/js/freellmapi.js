@@ -24,6 +24,7 @@
     const v = d.version || {};
     box.innerHTML = `<div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">${etiqueta(d)}
         ${d.es_principal ? '<span class="tag ok">MODELO PRINCIPAL</span>' : ""}
+        ${d.es_principal && d.contesta && !String(d.contesta).startsWith("freellmapi:") ? `<span class="tag warn" title="${esc(d.ultimo_fallo || "")}">AHORA CONTESTA EL LOCAL: ${esc(d.contesta)}</span>` : ""}
         <span class="mono muted">${esc(d.url)}</span><span style="flex:1"></span>
         <span class="muted">${d.instalada ? `incluida: FreeLLMAPI ${esc(v.freellmapi || "?")} · Node ${esc(v.node || "?")}` : "no incluida en este paquete: usa una que ya tengas en marcha"}</span></div>
       <div class="row" style="flex-wrap:wrap;margin-top:8px">
@@ -43,7 +44,7 @@
         <label class="row muted" title="Otros equipos y la app Android pueden usarla con la IP de este equipo"><span class="switch"><input type="checkbox" id="fl-red" ${d.red ? "checked" : ""}><span></span></span>accesible en la red local</label>` : ""}</div>
       <div id="fl-salida" class="mono muted" style="margin-top:6px;white-space:pre-wrap"></div>
       ${d.error ? `<div class="item mono" style="color:var(--warn,#e0a030)">${esc(d.error)}</div>` : ""}
-      <div class="muted" style="margin-top:6px">FreeLLMAPI junta los planes gratis de muchos proveedores (Groq, Gemini, Mistral, OpenRouter, Cerebras…) detrás de un solo endpoint compatible con OpenAI y salta al siguiente cuando uno llega a su límite. Pasos: arráncala, abre el panel web, añade en <b>Keys</b> las claves gratis de los proveedores y ordena la cadena en <b>Fallback Chain</b>. La clave única se copia sola desde la incluida. Para que un solo agente la use, pon en su modelo <span class="mono">freellmapi:auto</span>. Necesita internet para responder; los modelos locales siguen funcionando igual y FreeLLMAPI nunca los sustituye sin que lo elijas.</div>`;
+      <div class="muted" style="margin-top:6px">FreeLLMAPI junta los planes gratis de muchos proveedores (Groq, Gemini, Mistral, OpenRouter, Cerebras…) detrás de un solo endpoint compatible con OpenAI y salta al siguiente cuando uno llega a su límite. Pasos: arráncala, abre el panel web, añade en <b>Keys</b> las claves gratis de los proveedores y ordena la cadena en <b>Fallback Chain</b>. La clave única se copia sola desde la incluida. Viene como modelo principal y arranca sola al abrir Agente IA. Necesita internet y al menos una clave de proveedor para responder: mientras no pueda, contesta el modelo local (${esc(d.respaldo || "el mejor para este equipo")}) sin que tengas que hacer nada. Para que un solo agente la use, pon en su modelo <span class="mono">freellmapi:auto</span>.</div>`;
     const salida = (t) => { $("#fl-salida").textContent = t; };
     const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = guard(fn); };
     on("fl-guardar", async () => {

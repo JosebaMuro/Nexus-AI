@@ -113,6 +113,7 @@ class Services:
         from .freellmapi import FreeLLMAPI
         self.freellmapi = FreeLLMAPI(cfg)   # pasarela FreeLLMAPI incluida (endpoint LLM «freellmapi:auto»)
         self.freellmapi.al_cambiar = self.llm.actualizar_freellmapi
+        self.freellmapi.predeterminar()   # modelo principal y arranque automatico (una vez, si viene incluida)
 
     # ------------------------------------------------------------ embeddings
     def _make_embedder(self):

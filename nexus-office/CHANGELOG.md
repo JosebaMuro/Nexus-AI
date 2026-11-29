@@ -1,5 +1,17 @@
 # Cambios
 
+## Agente IA 4.4.1: FreeLLMAPI predeterminada y lista para usarse (2026-11-29)
+
+- **FreeLLMAPI es el modelo principal** en los equipos que la llevan incluida (instaladores de escritorio): arranca
+  sola al abrir Agente IA, copia su clave única y queda elegida en Ajustes sin pasos manuales. Al actualizar desde
+  la 4.4.0 se aplica una vez; el modelo local de antes queda guardado y vuelve con «VOLVER A LOS MODELOS LOCALES».
+- **Respaldo local**: si FreeLLMAPI no contesta (arrancando, sin internet o sin claves de proveedores) contesta el
+  modelo local sin error y se vuelve a probar al minuto. Ajustes avisa de quién contesta en cada momento.
+- La visión, el banco de pruebas, el selector de motor y el autoajuste usan siempre el modelo local.
+- La APK no cambia de modelo (no lleva Node.js); sí si se apunta a la FreeLLMAPI de un PC.
+- La prueba de humo de cada instalador comprueba que, recién instalado, FreeLLMAPI es el principal, arranca sola y
+  tiene su clave.
+
 ## Agente IA 4.4.0: FreeLLMAPI como endpoint (2026-11-28)
 
 Detalle en [docs/FREELLMAPI.md](docs/FREELLMAPI.md).

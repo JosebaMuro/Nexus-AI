@@ -70,6 +70,7 @@ def falsa():
 def test_config_y_secretos():
     from nexus.config import DEFAULTS, SECRET_KEYS
     assert DEFAULTS["freellmapi"]["url"].endswith(":3001/v1") and DEFAULTS["freellmapi"]["modelo"] == "auto"
+    assert DEFAULTS["freellmapi"]["arrancar"] is True
     assert {"freellmapi.clave", "freellmapi.clave_cifrado"} <= SECRET_KEYS
 
 
@@ -82,7 +83,7 @@ def test_motor_freellmapi_responde_y_no_es_respaldo(services, falsa):
     s.config.set("freellmapi.clave", CLAVE)
     s.llm.actualizar_freellmapi()
     assert s.llm.is_available("freellmapi")
-    # sin elegirlo no responde nunca: los modelos locales siguen siendo los de siempre
+    # sin elegirlo (ni incluida en este paquete) no responde: no es respaldo automatico de los locales
     assert s.llm.select()[0] != "freellmapi"
     # pedido por un agente, si
     assert s.llm.select("freellmapi:auto") == ("freellmapi", "auto")
@@ -114,6 +115,14 @@ def test_api_ajustes_probar_y_usar(services, falsa):
         assert services.config.get("llm.default_model") == "freellmapi:groq/llama-3.3-70b"
         c.post("/api/freellmapi/usar", json={"principal": False}, headers=h)
         assert services.config.get("llm.default_model") == ""
+        # vuelve al modelo local que habia antes
+        services.config.set("llm.default_model", "ollama:qwen3")
+        c.post("/api/freellmapi/usar", json={"principal": True}, headers=h)
+        assert services.config.get("freellmapi.previo") == "ollama:qwen3"
+        assert c.get("/api/freellmapi").json()["contesta"] == "freellmapi:groq/llama-3.3-70b"
+        c.post("/api/freellmapi/usar", json={"principal": False}, headers=h)
+        assert services.config.get("llm.default_model") == "ollama:qwen3"
+        services.config.set("llm.default_model", "")
         # la clave nunca se devuelve
         assert CLAVE not in json.dumps(c.get("/api/freellmapi").json())
         # sin la incluida, arrancar explica que hacer
@@ -133,6 +142,60 @@ def test_copia_la_clave_unica_de_su_base_de_datos(services, tmp_path):
     fl.al_cambiar = lambda: avisos.append(1)
     assert fl.sincronizar_clave() and services.config.get("freellmapi.clave") == CLAVE and avisos
     assert not fl.sincronizar_clave()   # ya estaba
+
+
+def _incluida_falsa(tmp_path: Path) -> Path:
+    raiz = tmp_path / "incluida"
+    (raiz / "node" / "bin").mkdir(parents=True)
+    (raiz / "node" / "bin" / "node").write_text("")
+    (raiz / "node" / "node.exe").write_text("")
+    (raiz / "app" / "server" / "dist").mkdir(parents=True)
+    (raiz / "app" / "server" / "dist" / "index.js").write_text("")
+    return raiz
+
+
+def test_predeterminada_una_vez_si_viene_incluida(services, tmp_path):
+    cfg = services.config
+    cfg.set("llm.default_model", "qwen3-4b")
+    # sin la incluida (Android, codigo fuente) y con URL local: no cambia nada
+    assert not FreeLLMAPI(cfg, raiz=tmp_path / "no-esta").predeterminar()
+    assert cfg.get("llm.default_model") == "qwen3-4b" and not cfg.get("freellmapi.predeterminado")
+    fl = FreeLLMAPI(cfg, raiz=_incluida_falsa(tmp_path))
+    assert fl.instalada() and fl.predeterminar()
+    assert cfg.get("llm.default_model") == "freellmapi:auto" and cfg.get("freellmapi.previo") == "qwen3-4b"
+    assert cfg.get("freellmapi.arrancar") is True and cfg.get("freellmapi.predeterminado") is True
+    assert fl.estado()["es_principal"]
+    # una sola vez: si luego eliges un modelo local, se respeta
+    cfg.set("llm.default_model", "qwen3-4b")
+    assert not fl.predeterminar() and cfg.get("llm.default_model") == "qwen3-4b"
+
+
+def test_sin_respuesta_contesta_el_local(services, falsa):
+    s = services
+    s.config.set("llm.default_model", "freellmapi:auto")
+    s.config.set("freellmapi.previo", "")
+    # FreeLLMAPI parada (nadie en el puerto): contesta el modelo local sin error
+    s.config.set("freellmapi.url", "http://127.0.0.1:9/v1")
+    s.llm.actualizar_freellmapi()
+    assert s.llm.select()[0] != "freellmapi" and s.llm.select(local=True)[0] != "freellmapi"
+    assert "".join(s.llm.stream([{"role": "user", "content": "hola"}]))
+    # en marcha y con clave: contesta ella
+    s.config.set("freellmapi.url", falsa)
+    s.config.set("freellmapi.clave", CLAVE)
+    s.llm.actualizar_freellmapi()
+    assert s.llm.select() == ("freellmapi", "auto")
+    assert "desde FreeLLMAPI" in "".join(s.llm.stream([{"role": "user", "content": "hola"}]))
+    # responde a /models pero falla al contestar (sin claves de proveedores): contesta el local y espera un rato
+    b = s.llm.backends["freellmapi"]
+
+    def falla(*a, **k):
+        raise RuntimeError("HTTP 503: no hay claves de proveedores")
+        yield ""
+    b.stream_chat = falla
+    texto = "".join(s.llm.stream([{"role": "user", "content": "hola"}]))
+    assert texto and "desde FreeLLMAPI" not in texto
+    assert s.llm.select()[0] != "freellmapi" and "503" in s.llm.fl_ultimo_error
+    s.config.set("llm.default_model", "")
 
 
 INCLUIDA = Path(__file__).resolve().parent.parent / "bundled" / "runtimes" / "freellmapi"

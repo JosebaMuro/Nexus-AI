@@ -18,28 +18,36 @@ Los instaladores de escritorio (Windows x64 y ARM64, Linux x86_64 y aarch64, mac
 - `freellmapi.json`: versiones de FreeLLMAPI y de Node, commit y destino.
 
 Se instala sin conexión. Para **responder** necesita internet y las claves gratis de los proveedores, porque las
-respuestas vienen de sus servidores. Los modelos locales siguen igual: FreeLLMAPI nunca los sustituye ni entra en el
-respaldo automático; solo responde si se elige.
+respuestas vienen de sus servidores.
+
+**Desde la 4.4.1 viene lista para usarse**: en los equipos que la llevan es el **modelo principal**
+(`llm.default_model = freellmapi:auto`), arranca sola al abrir Agente IA y copia su clave única, sin pasos manuales.
+Al actualizar desde la 4.4.0 o antes se aplica una vez y el modelo local que hubiera queda guardado
+(`freellmapi.previo`). Mientras FreeLLMAPI no pueda contestar (arrancando, sin internet o sin ninguna clave de
+proveedor) **contesta el modelo local** sin error y se vuelve a probar FreeLLMAPI al minuto. La visión, el banco de
+pruebas y el selector de motor usan siempre el modelo local.
 
 La APK no lo lleva (Node.js no va dentro de la app). Desde el móvil se puede usar el de un PC de la red: en el PC se
 activa «accesible en la red local» y en el móvil se pone `http://IP-del-PC:3001/v1`.
 
 ## Ponerlo en marcha (Ajustes > FreeLLMAPI)
 
-1. **ARRANCAR LA INCLUIDA**. La primera vez crea su base de datos en `data/freellmapi/` y genera la **clave única**,
+Ya viene arrancada y como modelo principal; solo falta darle claves de proveedores:
+
+1. **ARRANCAR LA INCLUIDA** (si se paró). La primera vez crea su base de datos en `data/freellmapi/` y genera la **clave única**,
    que Agente IA copia sola a sus ajustes.
 2. **PANEL WEB**: abre `http://127.0.0.1:3001`. En **Keys** se añaden las claves gratis de los proveedores que se
    quieran usar y en **Fallback Chain** se ordena la cadena de respaldo.
 3. **VER MODELOS** y **PROBAR**: lista los modelos disponibles y hace una pregunta corta.
-4. **USAR COMO MODELO PRINCIPAL**: a partir de ahí responden los agentes con FreeLLMAPI
-   (`llm.default_model = freellmapi:auto`). **VOLVER A LOS MODELOS LOCALES** lo deshace.
+4. **VOLVER A LOS MODELOS LOCALES** deja de usarla como principal y recupera el modelo local de antes;
+   **USAR COMO MODELO PRINCIPAL** la vuelve a poner (`llm.default_model = freellmapi:auto`).
 
 Para que solo un agente lo use, en el editor de agentes se pone como modelo `freellmapi:auto` (o
 `freellmapi:<modelo>` con uno concreto de la lista). También vale en *Modelos > Modelo externo*.
 
 Opciones:
 
-- **Arrancarla al abrir Agente IA** (`freellmapi.arrancar`).
+- **Arrancarla al abrir Agente IA** (`freellmapi.arrancar`, activado por defecto).
 - **Accesible en la red local** (`freellmapi.red`): escucha en todas las interfaces para otros equipos y móviles.
 - **URL** (`freellmapi.url`): por defecto `http://127.0.0.1:3001/v1`. Para usar otra FreeLLMAPI ya en marcha (su
   app de escritorio escucha en `http://127.0.0.1:31415/v1`, Docker, otro equipo) basta con cambiar la URL y poner su

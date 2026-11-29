@@ -264,6 +264,26 @@ class FreeLLMAPI:
                 "es_principal": str(activo).startswith("freellmapi:"), "version": self.version(),
                 "error": self._error, "origen": ORIGEN}
 
+    def predeterminar(self) -> bool:
+        """Una sola vez (4.4.1): FreeLLMAPI pasa a ser el modelo principal y arranca sola. Solo donde se puede usar:
+        la incluida (escritorio) o una URL de otro equipo ya puesta. El modelo local de antes queda en
+        freellmapi.previo y responde cuando FreeLLMAPI no puede."""
+        c = self.config
+        if c is None or self._cfg("predeterminado", False):
+            return False
+        host = urlparse(self.url()).hostname or "127.0.0.1"
+        if not (self.instalada() or not _es_local(host)):
+            return False
+        actual = str(c.get("llm.default_model", "") or "")
+        if not actual.startswith("freellmapi:"):
+            c.set("freellmapi.previo", actual, save=False)
+            c.set("llm.default_model", f"freellmapi:{self._cfg('modelo', 'auto') or 'auto'}", save=False)
+        if self.instalada():
+            c.set("freellmapi.arrancar", True, save=False)
+        c.set("freellmapi.predeterminado", True)
+        L.info("FreeLLMAPI es el modelo principal (antes: %s)", actual or "el mejor para este equipo")
+        return True
+
     def al_iniciar(self) -> None:
         """Arranque automatico si se pidio en Ajustes (freellmapi.arrancar)."""
         if not self._cfg("arrancar", False) or not self.instalada():

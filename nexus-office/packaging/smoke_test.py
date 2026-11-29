@@ -88,6 +88,19 @@ def main() -> int:
         if not opts:
             return 1
         print(json.dumps({k: opts[k] for k in ("engines", "accels", "hardware")}, ensure_ascii=False, indent=1))
+        if not os.environ.get("NEXUS_SIN_FREELLMAPI"):
+            # recien instalado: FreeLLMAPI es el modelo principal, arranca sola y copia su clave sin pasos manuales
+            fl = {}
+            for _ in range(90):
+                fl = call("/api/freellmapi", timeout=15)
+                if fl.get("responde") and fl.get("clave_puesta"):
+                    break
+                time.sleep(1)
+            print(json.dumps({k: fl.get(k) for k in ("es_principal", "arrancar", "en_marcha", "responde", "clave_puesta",
+                                                      "contesta", "respaldo")}, ensure_ascii=False))
+            check(bool(fl.get("es_principal") and fl.get("arrancar") and fl.get("responde") and fl.get("clave_puesta")
+                       and str(fl.get("contesta", "")).startswith("freellmapi:")),
+                  "FreeLLMAPI predeterminada: modelo principal, arrancada sola y con su clave")
         engines = {e["id"]: e for e in opts["engines"]}
         wanted = ["llamaserver"] + ([] if os.environ.get("NEXUS_SIN_INTEGRADO") else ["llamacpp"])
         for eng in wanted:
