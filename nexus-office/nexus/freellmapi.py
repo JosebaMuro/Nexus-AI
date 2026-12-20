@@ -224,31 +224,33 @@ class FreeLLMAPI:
         return {"Authorization": f"Bearer {k}"} if k else {}
 
     def modelos(self, timeout: float = 4) -> list[str]:
-        import httpx  # noqa: PLC0415
-        r = httpx.get(f"{self.url()}/models", headers=self._headers(), timeout=timeout)
+        from .httpcomun import cliente  # noqa: PLC0415
+        r = cliente(self.url()).get(f"{self.url()}/models", headers=self._headers(), timeout=timeout)
         r.raise_for_status()
         return [m.get("id", "") for m in (r.json().get("data") or []) if m.get("id")]
 
     def responde(self) -> bool:
         import httpx  # noqa: PLC0415
+
+        from .httpcomun import cliente  # noqa: PLC0415
         try:
-            r = httpx.get(f"{self.panel()}/api/health", timeout=1.5)
+            r = cliente(self.panel()).get(f"{self.panel()}/api/health", timeout=1.5)
             if r.status_code < 500:
                 return True
         except httpx.HTTPError:
             pass
         try:
-            return httpx.get(f"{self.url()}/models", headers=self._headers(), timeout=1.5).status_code < 500
+            return cliente(self.url()).get(f"{self.url()}/models", headers=self._headers(), timeout=1.5).status_code < 500
         except httpx.HTTPError:
             return False
 
     def probar(self, texto: str = "Responde solo: OK") -> dict:
         """Una peticion corta a /v1/chat/completions con el modelo elegido."""
-        import httpx  # noqa: PLC0415
+        from .httpcomun import cliente  # noqa: PLC0415
         t0 = time.time()
         body = {"model": self._cfg("modelo", "auto") or "auto", "max_tokens": 32, "stream": False,
                 "messages": [{"role": "user", "content": texto}]}
-        r = httpx.post(f"{self.url()}/chat/completions", json=body, headers=self._headers(), timeout=60)
+        r = cliente(self.url()).post(f"{self.url()}/chat/completions", json=body, headers=self._headers(), timeout=60)
         try:
             data = r.json()
         except ValueError:

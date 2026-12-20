@@ -246,4 +246,6 @@ class Services:
         if getattr(self, "android_tuner", None):
             self.android_tuner.stop()
         self.monitor.stop()
+        from .httpcomun import cerrar as cerrar_http
+        cerrar_http()
         self.db.close()

@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from . import paths
+from .yamlio import cargar
 
 DEFAULTS: dict[str, Any] = {
     "user": {
@@ -233,7 +234,7 @@ class Config:
         f = paths.config_file()
         raw = {}
         if f.exists():
-            raw = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+            raw = cargar(f.read_text(encoding="utf-8")) or {}
         with self._lock:
             self.data = _deep_merge(DEFAULTS, raw)
         if not f.exists():
