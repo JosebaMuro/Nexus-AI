@@ -35,6 +35,7 @@ flowchart LR
 | `nexus/runtimes.py` | Descarga y localiza binarios oficiales de llama.cpp y stable-diffusion.cpp por variante (cpu, cuda, rocm, vulkan, sycl, openvino, metal). |
 | `nexus/service.py` | Arranque automático como servicio: systemd, cron `@reboot`, launchd, Programador de tareas de Windows y termux-services (`python -m nexus servicio`, ver [SERVICIO.md](SERVICIO.md)). |
 | `nexus/downloads.py` | Instaladores de `<datos>/descargas/` clasificados por plataforma para *Sistema → Descargas*. |
+| `nexus/yamlio.py`, `nexus/httpcomun.py` | 4.5: lectura de YAML con libyaml y cache por fecha y tamaño (los catálogos de oficina se leen una vez; lo devuelto con cache es de solo lectura) y clientes HTTP compartidos con conexión persistente (`cliente(url)`: sin proxy para 127.0.0.1/localhost, con el del sistema para el resto). |
 | `nexus/proc.py` | Subprocesos ligados a la vida de Nexus-Office (Job Object en Windows, PDEATHSIG en Linux). |
 | `nexus/llm/` | Backends (`llamaserver`, `llamacpp`, `ollama`, `openai`, `transformers`, `builtin`), protocolo de herramientas, recorte de contexto. |
 | `nexus/memory/` | Embeddings (sentence-transformers › Ollama › hashing), `MemoryStore`, `KnowledgeGraph`, `Learner`. |

@@ -18,6 +18,7 @@ from typing import Iterator
 import httpx
 
 from .. import log
+from ..httpcomun import cliente
 from .backends import Backend, ThinkSplitter, merge_roles, split_stream
 
 L = log.get("nube")
@@ -117,7 +118,7 @@ class CloudBackend(Backend):
             headers.update({"HTTP-Referer": "https://github.com/JosebaMuro/Nexus-AI", "X-Title": "Nexus-Office"})
         citations: list[str] = []
         try:
-            with httpx.stream("POST", f"{self.base_url(prov)}/chat/completions", json=body, headers=headers,
+            with cliente(self.base_url(prov)).stream("POST", f"{self.base_url(prov)}/chat/completions", json=body, headers=headers,
                               timeout=self.timeout) as r:
                 if r.status_code >= 400:
                     r.read()

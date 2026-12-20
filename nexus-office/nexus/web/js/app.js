@@ -1166,7 +1166,7 @@
     $("#bolsa-ops").innerHTML = d.operaciones.length ? `<table class="tbl"><tr><th>Fecha</th><th>Operación</th><th>Efectivo</th><th>Comisión</th><th>Impuestos</th><th>Cambio</th><th>Deslizam.</th><th>Total</th><th>Resultado</th></tr>${d.operaciones.map((o) =>
       `<tr><td class="mono muted">${esc(o.fecha.replace("T", " ").slice(0, 16))}</td><td>${o.lado === "compra" ? "Compra" : "Venta"} ${num(o.cantidad, 6)} <b>${esc(o.simbolo)}</b> a ${num(o.precio, 4)}${o.aviso ? `<div class="tag warn" title="${esc(o.aviso)}">regla 2 meses</div>` : ""}</td><td class="mono">${eur(o.efectivo_eur)}</td><td class="mono">${eur(o.comision_eur)}</td><td class="mono">${eur(o.impuestos_eur)}</td><td class="mono">${eur(o.cambio_eur)}</td><td class="mono">${eur(o.deslizamiento_eur)}</td><td class="mono">${eur(o.total_eur)}</td><td class="mono">${o.ganancia_eur == null ? "" : eur(o.ganancia_eur)}</td></tr>`).join("")}</table>` : '<p class="muted">Aún no hay operaciones.</p>';
     await bolsaAgent().catch(() => {}); bolsaLive();
-    if (!liveState.timer) liveState.timer = setInterval(() => { guard(bolsaLive)(); if (Date.now() - liveState.agentT > 15000) { liveState.agentT = Date.now(); guard(bolsaAgent)(); } }, 5000);
+    if (!liveState.timer) liveState.timer = setInterval(() => { if (document.hidden) return; guard(bolsaLive)(); if (Date.now() - liveState.agentT > 15000) { liveState.agentT = Date.now(); guard(bolsaAgent)(); } }, 5000);
     if (!$("#bo-syms").childElementCount) $("#bo-syms").innerHTML = (await api("/api/bolsa/instrumentos")).map((i) => `<option value="${esc(i.simbolo)}">${esc(i.nombre)} · ${esc(i.mercado)}</option>`).join("");
     $$("[data-sell]").forEach((b) => (b.onclick = () => { $("#bo-sym").value = b.dataset.sell; $("#bo-lado").value = "venta"; $("#bo-qty").value = b.dataset.q; bolsaQuote().catch(() => {}); $("#bo-sym").scrollIntoView({ behavior: "smooth", block: "center" }); }));
     $$("[data-cancel]").forEach((b) => (b.onclick = guard(async () => { await api(`/api/bolsa/orden/${b.dataset.cancel}/cancelar`, { body: {} }); loaders.bolsa(); })));
@@ -1884,6 +1884,7 @@
     if (window.NexusKG) guard(NexusKG.load)();   // gestor de conocimiento (js/kgadmin.js)
     if (!S.token) return;
     guard(profesorPanel)();
+    if (window.NexusFreeLLMAPI) guard(NexusFreeLLMAPI.cargar)();   // FreeLLMAPI como endpoint (js/freellmapi.js)
     const c = S.fullCfg; const sections = Object.keys(c).filter((k) => k !== "user");
     $("#admin-settings").innerHTML = sections.map((sec) => `<details class="item"><summary style="cursor:pointer;font:700 12px var(--font-hud);letter-spacing:.15em">${sec.toUpperCase()}</summary>${Object.entries(c[sec]).map(([k, v]) => {
       const key = `${sec}.${k}`, t = typeof v;
@@ -1973,7 +1974,7 @@
   // utilidades para los modulos de la interfaz que viven en otros ficheros (js/kgadmin.js)
   window.NexusUI = { api, toast, esc, guard, ago, fmtB, saveFile, agents: () => S.agents, admin: () => !!S.token,
                      agentName: (id) => agentName(id), refreshGraph: () => { loadGraph().catch(() => {}); },
-                     loaders, go, md: (t) => md(t), token: () => S.token, view: () => S.view };
+                     loaders, go, md: (t) => md(t), token: () => S.token, view: () => S.view, loadStatus: () => loadStatus() };
 
   /* ================================================================ selector de inicio: motor llama y CPU/GPU/NPU */
   const Accel = {
@@ -2222,8 +2223,11 @@
     if (location.hash.length > 1) go(location.hash.slice(1));
     guard(() => Accel.open(false))();
     addEventListener("hashchange", () => go(location.hash.slice(1)));
-    setInterval(guard(loadStatus), 6000); setInterval(guard(sideStats), 2500); sideStats();
-    setInterval(() => S.view === "memory" || guard(loadGraph)(), 30000);
+    // con la pestaña oculta (o la app en segundo plano) no se consulta nada: ahorra CPU y bateria en el equipo y en el servidor
+    const visible = () => !document.hidden;
+    setInterval(() => visible() && guard(loadStatus)(), 6000); setInterval(() => visible() && guard(sideStats)(), 2500); sideStats();
+    setInterval(() => !visible() || S.view === "memory" || guard(loadGraph)(), 30000);
+    document.addEventListener("visibilitychange", () => { if (visible()) { guard(loadStatus)(); guard(sideStats)(); } });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     if (window.NexusApp) {   // app Android: acceso a la pantalla de servidores
       const b = document.createElement("button"); b.className = "btn ghost sm"; b.textContent = "⇄ SERVIDOR"; b.onclick = () => NexusApp.reset();

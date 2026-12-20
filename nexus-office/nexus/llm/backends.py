@@ -16,6 +16,7 @@ from typing import Iterator
 import httpx
 
 from .. import log
+from ..httpcomun import cliente
 
 L = log.get("llm")
 
@@ -205,13 +206,13 @@ class OllamaBackend(Backend):
 
     def available(self) -> bool:
         try:
-            return httpx.get(f"{self.url}/api/version", timeout=1.5).status_code == 200
+            return cliente(self.url).get(f"{self.url}/api/version", timeout=1.5).status_code == 200
         except httpx.HTTPError:
             return False
 
     def models(self) -> list[str]:
         try:
-            return [m["name"] for m in httpx.get(f"{self.url}/api/tags", timeout=3).json().get("models", [])]
+            return [m["name"] for m in cliente(self.url).get(f"{self.url}/api/tags", timeout=3).json().get("models", [])]
         except (httpx.HTTPError, ValueError):
             return []
 
@@ -229,7 +230,7 @@ class OllamaBackend(Backend):
         stats = {}
 
         def gen():
-            with httpx.stream("POST", f"{self.url}/api/chat", timeout=self.timeout,
+            with cliente(self.url).stream("POST", f"{self.url}/api/chat", timeout=self.timeout,
                               json={"model": model, "messages": msgs, "stream": True, "options": options}) as r:
                 r.raise_for_status()
                 for line in r.iter_lines():
@@ -277,13 +278,13 @@ class OpenAICompatBackend(Backend):
         if not self.base_url:
             return False
         try:
-            return httpx.get(f"{self.base_url}/models", headers=self._headers(), timeout=1.5).status_code == 200
+            return cliente(self.base_url).get(f"{self.base_url}/models", headers=self._headers(), timeout=1.5).status_code == 200
         except httpx.HTTPError:
             return False
 
     def models(self) -> list[str]:
         try:
-            return [m["id"] for m in httpx.get(f"{self.base_url}/models", headers=self._headers(), timeout=3).json()["data"]]
+            return [m["id"] for m in cliente(self.base_url).get(f"{self.base_url}/models", headers=self._headers(), timeout=3).json()["data"]]
         except (httpx.HTTPError, ValueError, KeyError):
             return []
 
@@ -310,7 +311,7 @@ class OpenAICompatBackend(Backend):
 
         def gen():
             calls: dict[int, dict] = {}
-            with httpx.stream("POST", f"{self.base_url}/chat/completions", json=body, headers=self._headers(),
+            with cliente(self.base_url).stream("POST", f"{self.base_url}/chat/completions", json=body, headers=self._headers(),
                               timeout=self.timeout) as r:
                 if r.status_code >= 400 and "tools" in body:
                     r.read()

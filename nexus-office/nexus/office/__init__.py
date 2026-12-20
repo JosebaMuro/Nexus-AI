@@ -33,6 +33,7 @@ import yaml
 
 from .. import log, paths
 from ..agents.manager import DEFAULTS_DIR, AgentSpec
+from ..yamlio import cargar_fichero
 
 L = log.get("office")
 HERE = Path(__file__).resolve().parent
@@ -53,22 +54,30 @@ No inventes precios, normas ni plazos: si algo depende de la normativa vigente o
 
 
 def _read(path: Path) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    """Lectura sin cache: lo devuelto se puede modificar."""
+    return cargar_fichero(path, cache=False) or {}
+
+
+def _read_cached(path: Path) -> dict:
+    """Lectura con cache (solo lectura: no modificar lo devuelto)."""
+    return cargar_fichero(path) or {}
 
 
 def catalog() -> dict[str, dict]:
-    """Agentes disponibles para las oficinas (id -> YAML con su clave ``grafo``)."""
+    """Agentes disponibles para las oficinas (id -> YAML con su clave ``grafo``). Los ficheros se leen una vez y se
+    reutilizan mientras no cambien: no modificar los diccionarios devueltos (copiarlos antes)."""
     out = {}
     for f in sorted(CATALOG_DIR.glob("*.yaml")):
-        d = _read(f)
+        d = _read_cached(f)
         out[d["id"]] = d
     return out
 
 
 def profiles() -> dict[str, dict]:
+    """Perfiles de oficina (id -> YAML), con la misma cache que :func:`catalog`."""
     out = {}
     for f in sorted(PROFILES_DIR.glob("*.yaml")):
-        d = _read(f)
+        d = _read_cached(f)
         out[d["id"]] = d
     return out
 
@@ -119,8 +128,8 @@ def sector_models(pid: str) -> dict[str, str]:
     return dict(own or SECTOR_MODELS.get(pid, []))
 
 
-def describe(pid: str, active: str = "") -> dict:
-    p, cat = profiles()[pid], catalog()
+def describe(pid: str, active: str = "", _profiles: dict | None = None, _catalog: dict | None = None) -> dict:
+    p, cat = (_profiles or profiles())[pid], (_catalog if _catalog is not None else catalog())
     agents = [{"id": a, "name": cat[a]["name"], "icon": cat[a].get("icon", "◆"), "color": cat[a].get("color", ""),
                "gremio": is_trade(a), "description": cat[a].get("description", "")} for a in p["agents"] if a in cat]
     return {"id": p["id"], "name": p["name"], "sector": p.get("sector", ""), "description": p.get("description", ""),
@@ -157,7 +166,8 @@ class Office:
         return self.config.get("office.profile", "") or ""
 
     def list(self) -> list[dict]:
-        return [describe(pid, self.active()) for pid in profiles()]
+        allp, cat, active = profiles(), catalog(), self.active()   # una lectura para todos los perfiles
+        return [describe(pid, active, allp, cat) for pid in allp]
 
     # ------------------------------------------------------------ escritura
     def _backup(self, f: Path) -> None:

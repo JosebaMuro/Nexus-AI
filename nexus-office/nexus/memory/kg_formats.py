@@ -581,10 +581,10 @@ def parse_jsonl(text: str) -> dict:
 
 def parse_yaml(text: str) -> dict:
     try:
-        import yaml
+        from ..yamlio import cargar_todos
     except ImportError as e:   # pragma: no cover - pyyaml va en requirements
         raise GraphFormatError("falta pyyaml para leer YAML") from e
-    docs = [d for d in yaml.safe_load_all(text) if d is not None]
+    docs = [d for d in cargar_todos(text) if d is not None]
     g = parse_json(docs[0] if len(docs) == 1 else docs)
     g["format"] = "yaml" if not g.get("generic") else "yaml-generico"
     return g
