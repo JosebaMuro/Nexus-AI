@@ -20,6 +20,18 @@ import re
 import statistics
 import time
 
+
+def _pstdev(v) -> float:
+    """Desviacion tipica poblacional en coma flotante (statistics.pstdev usa fracciones exactas: ~100 veces mas lento
+    en las series largas del laboratorio y del analisis; la diferencia es de redondeo)."""
+    v = list(v)
+    n = len(v)
+    if n < 1:
+        raise statistics.StatisticsError("pstdev requires at least one data point")
+    m = math.fsum(v) / n
+    return math.sqrt(math.fsum((x - m) ** 2 for x in v) / n)
+
+
 ESTRATEGIAS = ("senales", "cruce_medias", "comprar_mantener")
 
 
@@ -73,7 +85,7 @@ def bollinger(x: list[float], n: int = 20, k: float = 2.0) -> dict | None:
     if len(x) < n:
         return None
     v = x[-n:]
-    media, desv = sum(v) / n, statistics.pstdev(v)
+    media, desv = sum(v) / n, _pstdev(v)
     alta, baja = media + k * desv, media - k * desv
     return {"media": media, "alta": alta, "baja": baja, "pct_b": (x[-1] - baja) / (alta - baja) if alta > baja else 0.5}
 
@@ -89,7 +101,7 @@ def hurst(x: list[float], max_lag: int = 20) -> float | None:
     lx, ly = [], []
     for lag in range(2, max_lag):
         difs = [x[i + lag] - x[i] for i in range(len(x) - lag)]
-        s = statistics.pstdev(difs)
+        s = _pstdev(difs)
         if s > 0:
             lx.append(math.log(lag))
             ly.append(math.log(s))
@@ -127,7 +139,7 @@ def senales_precios(x: list[float]) -> dict | None:
     est["momento"] = {"senal": mom, "confianza": min(1.0, (abs(m1) + abs(m3)) * 4),
                       "detalle": f"1 mes {m1 * 100:+.1f} %, 3 meses {m3 * 100:+.1f} %, MACD {mc['histograma']:+.3f}"}
     rr = rentabilidades(x)
-    v_corta, v_larga = statistics.pstdev(rr[-10:]), statistics.pstdev(rr[-60:])
+    v_corta, v_larga = _pstdev(rr[-10:]), _pstdev(rr[-60:])
     regimen = v_corta / v_larga if v_larga else 1.0
     vol = 0.5 if regimen < 0.8 else (-0.5 if regimen > 1.3 else 0.0)
     est["volatilidad"] = {"senal": vol, "confianza": min(1.0, abs(regimen - 1)),
@@ -172,7 +184,7 @@ def metricas(valores: list[float], periodos: float = 252) -> dict:
     r = rentabilidades(valores)
     total = valores[-1] / valores[0] - 1
     anios = len(r) / periodos
-    media, desv = sum(r) / len(r), statistics.pstdev(r)
+    media, desv = sum(r) / len(r), _pstdev(r)
     malas = [min(0.0, v) for v in r]
     desv_baja = math.sqrt(sum(v * v for v in malas) / len(r))
     pico, caida = valores[0], 0.0
@@ -428,7 +440,7 @@ def informe_mesa(simbolo: str, puntos: list[dict], opciones: dict | None = None,
                          "o con el rango de 1 año"}
     riesgo_pct, max_peso = float(op.get("riesgo_pct", 1.0)), float(op.get("max_peso_pct", 20.0))
     rr = rentabilidades(x)
-    vol_anual = statistics.pstdev(rr[-60:]) * math.sqrt(252) * 100
+    vol_anual = _pstdev(rr[-60:]) * math.sqrt(252) * 100
     pico = max(x[-120:])
     caida = (x[-1] / pico - 1) * 100
     sent = sentimiento(" ".join(titulares or []))
@@ -465,7 +477,7 @@ def informe_mesa(simbolo: str, puntos: list[dict], opciones: dict | None = None,
     nota = s["combinada"] + 0.15 * sent
     accion = "comprar" if nota > 0.25 else ("vender" if nota < -0.25 else "mantener")
     # peso: se arriesga riesgo_pct del capital con una parada a 2 desviaciones diarias x raiz(10 sesiones)
-    parada = max(2.0, statistics.pstdev(rr[-60:]) * math.sqrt(10) * 2 * 100)
+    parada = max(2.0, _pstdev(rr[-60:]) * math.sqrt(10) * 2 * 100)
     peso = min(max_peso, riesgo_pct / parada * 100) if accion == "comprar" else 0.0
     perfiles = {"agresivo": round(min(max_peso, peso * 1.5), 1), "neutral": round(peso, 1),
                 "conservador": round(peso * 0.5, 1)}

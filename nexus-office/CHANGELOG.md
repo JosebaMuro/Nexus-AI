@@ -1,5 +1,27 @@
 # Cambios
 
+## Agente IA 4.5.0: revisión de rendimiento (2026-12-20)
+
+Revisión del proyecto entero midiendo dónde se pierde el tiempo. Mismas funciones, más rápido y con menos consumo.
+
+- **Oficinas para pymes**: la lista de perfiles (pestaña de oficinas y primer arranque) leía unos 8.000 ficheros
+  YAML en cada petición (cada perfil volvía a leer los 76 agentes y los 59 perfiles). Ahora se leen una vez y se
+  reutilizan mientras no cambien: de unos 50 s a menos de 1 s en un PC (en el móvil la diferencia es aún mayor).
+  Aplicar un perfil también es varias veces más rápido.
+- **YAML con libyaml**: agentes, configuración, catálogos e importación de grafos en YAML se leen con el analizador
+  en C que ya viene con PyYAML (unas 10 veces más rápido); si no está, se usa el de Python como antes.
+- **Conexiones persistentes**: llama-server, el servidor de embeddings, los motores auxiliares de Android (Genie/QNN,
+  LiteRT-LM, ONNX GenAI, ExecuTorch), FreeLLMAPI, Ollama, LM Studio y la IA en la nube reutilizan la conexión en
+  vez de abrir una nueva (con su TLS) en cada petición: unos 15 ms menos por petición en un PC y bastante más en el
+  móvil; con la nube se ahorra el saludo TLS de cada respuesta. Lo local nunca pasa por el proxy del sistema.
+- **Base de datos**: SQLite con caché de 16 MB, lectura por mmap, temporales en memoria, espera en vez de error si
+  otro proceso escribe y `PRAGMA optimize` al cerrar.
+- **Interfaz**: con la pestaña oculta o la app en segundo plano deja de consultar estado, monitor, grafo y bolsa en
+  vivo (ahorra batería en el móvil y CPU en el servidor) y se pone al día al volver.
+- **Bolsa**: el laboratorio y el análisis de riesgo calculan la desviación típica en coma flotante en vez de con
+  fracciones exactas (unas 100 veces más rápido en series largas; el resultado es el mismo salvo redondeo).
+- Las pruebas pasan de 3 min 15 s a 1 min 25 s.
+
 ## Agente IA 4.4.1: FreeLLMAPI predeterminada y lista para usarse (2026-11-29)
 
 - **FreeLLMAPI es el modelo principal** en los equipos que la llevan incluida (instaladores de escritorio): arranca

@@ -71,6 +71,13 @@ class DB:
         with self._lock:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
+            # rendimiento: espera en vez de fallar si otro proceso escribe, temporales en RAM, cache de paginas
+            # de 16 MB y lectura por mmap (64 MB: cabe tambien en moviles y equipos de 32 bits)
+            for pragma in ("busy_timeout=5000", "temp_store=MEMORY", "cache_size=-16000", "mmap_size=67108864"):
+                try:
+                    self.conn.execute(f"PRAGMA {pragma}")
+                except sqlite3.DatabaseError:
+                    pass
             self.conn.executescript(SCHEMA)
             self._migrate()
             self.conn.executescript(INDEXES)
@@ -160,4 +167,8 @@ class DB:
 
     def close(self) -> None:
         with self._lock:
+            try:   # estadisticas para el planificador de consultas (barato: solo analiza lo que lo necesita)
+                self.conn.execute("PRAGMA optimize")
+            except sqlite3.DatabaseError:
+                pass
             self.conn.close()
