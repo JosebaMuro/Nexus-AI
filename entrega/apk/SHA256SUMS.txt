@@ -1,0 +1,2 @@
+86c8cdb18eaadce210164f950da17ee0dd74d0f25f64cb801b5fa0651a3a1605  Nexus-Office-4.5.0-android-autonomo.apk
+5409f62c054550cf02d66162bc320a82ccb032b4d6b685b147b067878a3f3f86  Nexus-Office-4.5.0-android-vpn.apk
