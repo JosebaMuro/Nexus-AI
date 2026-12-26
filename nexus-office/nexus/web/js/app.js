@@ -724,6 +724,7 @@
     const el = document.createElement("div"); el.className = "approval"; el.id = `ap-${a.id}`;
     el.innerHTML = `<h4>⚠ APROBACIÓN REQUERIDA ${a.level === "admin" ? "· ADMIN" : ""}</h4>
       <div><b>${esc(a.agent)}</b>${a.remote ? " (nodo remoto)" : ""} quiere usar <b>${esc(a.tool)}</b> <span class="tag ${a.risk}">${a.risk}</span></div>
+      ${a.motivo ? `<div class="muted" style="margin-top:4px">${esc(a.motivo)}</div>` : ""}
       <pre class="code" style="max-height:140px;margin:8px 0">${esc(JSON.stringify(a.args, null, 1))}</pre>
       <div class="row" style="justify-content:flex-end"><button class="btn danger sm">DENEGAR</button><button class="btn ok sm">APROBAR</button></div>`;
     const [deny, ok] = $$("button", el);

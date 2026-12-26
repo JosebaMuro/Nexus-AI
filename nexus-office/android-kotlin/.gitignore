@@ -1,0 +1,2 @@
+# los genera packaging/datos_kotlin.py al construir (o android-kotlin/pruebas/probar.sh)
+assets/datos/
