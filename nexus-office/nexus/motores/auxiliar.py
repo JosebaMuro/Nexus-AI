@@ -160,10 +160,11 @@ class Auxiliar(Motor):
 
     def generar(self, messages: list[dict], p: Params, parar: Callable[[], bool]) -> Iterator[str]:
         import httpx   # noqa: PLC0415
+        from ..httpcomun import cliente   # noqa: PLC0415
         body = {"messages": mensajes_simples(messages), "stream": True, "max_tokens": max(16, p.max_tokens),
                 "temperature": p.temperature, "top_p": p.top_p, "top_k": p.top_k, "seed": p.seed}
         try:
-            with httpx.stream("POST", self.base + "/v1/chat/completions", json=body,
+            with cliente(self.base).stream("POST", self.base + "/v1/chat/completions", json=body,
                               timeout=httpx.Timeout(10.0, read=None)) as r:
                 if r.status_code != 200:
                     r.read()
@@ -218,10 +219,11 @@ class PuenteJava(Motor):
 
     def generar(self, messages: list[dict], p: Params, parar: Callable[[], bool]) -> Iterator[str]:
         import httpx   # noqa: PLC0415
+        from ..httpcomun import cliente   # noqa: PLC0415
         prompt = self.plantillas.prompt(self.carpeta, mensajes_simples(messages))
         body = {"prompt": prompt, "max_tokens": max(16, p.max_tokens), "temperatura": p.temperature,
                 "ctx": p.n_ctx}
-        with httpx.stream("POST", self.base + "/executorch/generar", json=body, headers=_clave(),
+        with cliente(self.base).stream("POST", self.base + "/executorch/generar", json=body, headers=_clave(),
                           timeout=httpx.Timeout(10.0, read=None)) as r:
             if r.status_code != 200:
                 r.read()

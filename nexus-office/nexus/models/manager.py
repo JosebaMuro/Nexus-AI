@@ -520,6 +520,11 @@ class ModelManager:
 
     def _auto_activate(self, entry: dict) -> None:
         key = ACTIVE_KEYS.get(entry["kind"])
+        if key == "llm.default_model" and str(self.config.get(key, "") or "").startswith("freellmapi:"):
+            # FreeLLMAPI es el principal: el primer modelo descargado queda como local de respaldo
+            if not self.config.get("freellmapi.previo"):
+                self.config.set("freellmapi.previo", entry["id"])
+            return
         if key and not self.config.get(key):
             self.config.set(key, entry["id"])
             self._notify(entry)

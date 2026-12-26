@@ -1,6 +1,6 @@
 """Prueba de humo de un Nexus-Office ya instalado desde su instalador: arranca, descarga un modelo pequeno y genera
 texto con cada opcion del selector de inicio (motor llama-server y llama.cpp integrado, en CPU), y comprueba que
-los runtimes incluidos estan y arrancan.
+los runtimes incluidos estan y arrancan (tambien FreeLLMAPI con su Node.js).
 
     python packaging/smoke_test.py <carpeta instalada> [--python <python del venv>] [--modelo qwen3.5-0.8b]
 
@@ -59,6 +59,13 @@ def main() -> int:
         check("openvino" in bundled.get("llama", []) and bool(bundled.get("openvino")),
               f"llama-server OpenVINO incluido y arranca: {bundled.get('openvino')}")
 
+    # FreeLLMAPI dentro del paquete de esta plataforma: arranca con su Node, copia la clave unica y el motor la ve
+    if not os.environ.get("NEXUS_SIN_FREELLMAPI"):
+        r = subprocess.run([py, "-m", "nexus", "freellmapi", "probar", "--puerto", "31998"], cwd=home, env=env,
+                           capture_output=True, text=True, timeout=300)
+        print(r.stdout[-3000:], r.stderr[-1500:])
+        check(r.returncode == 0 and "FreeLLMAPI OK" in r.stdout, "FreeLLMAPI incluida arranca y responde en /v1")
+
     r = subprocess.run([py, "-m", "nexus", "pull", a.modelo], cwd=home, env=env, capture_output=True, text=True)
     print(r.stdout[-1500:], r.stderr[-1500:])
     check(r.returncode == 0 and "completado" in r.stdout, f"modelo {a.modelo} descargado")
@@ -81,6 +88,19 @@ def main() -> int:
         if not opts:
             return 1
         print(json.dumps({k: opts[k] for k in ("engines", "accels", "hardware")}, ensure_ascii=False, indent=1))
+        if not os.environ.get("NEXUS_SIN_FREELLMAPI"):
+            # recien instalado: FreeLLMAPI es el modelo principal, arranca sola y copia su clave sin pasos manuales
+            fl = {}
+            for _ in range(90):
+                fl = call("/api/freellmapi", timeout=15)
+                if fl.get("responde") and fl.get("clave_puesta") and str(fl.get("contesta", "")).startswith("freellmapi:"):
+                    break
+                time.sleep(1)
+            print(json.dumps({k: fl.get(k) for k in ("es_principal", "arrancar", "en_marcha", "responde", "clave_puesta",
+                                                      "contesta", "respaldo")}, ensure_ascii=False))
+            check(bool(fl.get("es_principal") and fl.get("arrancar") and fl.get("responde") and fl.get("clave_puesta")
+                       and str(fl.get("contesta", "")).startswith("freellmapi:")),
+                  "FreeLLMAPI predeterminada: modelo principal, arrancada sola y con su clave")
         engines = {e["id"]: e for e in opts["engines"]}
         wanted = ["llamaserver"] + ([] if os.environ.get("NEXUS_SIN_INTEGRADO") else ["llamacpp"])
         for eng in wanted:

@@ -2,7 +2,8 @@
 
 Especificacion de modelo por agente: ``"default"`` o ``"backend:modelo"``
 (p.ej. ``ollama:qwen2.5:3b``, ``llamacpp:<id-catalogo>``, ``openai:gpt-4o-mini``, ``peer:<nodo>``,
-``nube:claude`` para una IA online; esta solo se usa si un agente la pide, nunca como respaldo automatico).
+``nube:claude`` para una IA online; esta solo se usa si un agente la pide, nunca como respaldo automatico;
+``freellmapi:auto`` para la pasarela FreeLLMAPI, que tampoco entra en el respaldo automatico).
 """
 from __future__ import annotations
 
@@ -47,6 +48,8 @@ class LLMManager:
         self.hw = hw   # HardwareInfo: para elegir motor por chip (nexus.motores)
         self.remote = None   # se inyecta desde coop para "peer:<nodo>"
         self._avail_cache: dict[str, tuple[float, bool]] = {}
+        self._fl_fallo_hasta = 0.0      # FreeLLMAPI fallo: hasta entonces responde el modelo local
+        self.fl_ultimo_error = ""
         self.backends: dict = {}
         self.inflight = 0    # respuestas en curso: el autoajuste de Android solo cambia hilos entre respuestas
         self.turnos = None   # nexus.hardware.turnos: carga por etapas si la memoria no da para todos los modelos
@@ -69,12 +72,30 @@ class LLMManager:
             "transformers": TransformersBackend(self._resolve("transformers"), self.profile["image"]["device"]),
             "builtin": BuiltinBackend(),
             "nube": CloudBackend(c, timeout),
+            # FreeLLMAPI (nexus/freellmapi.py): pasarela /v1 con los planes gratis de muchos proveedores
+            "freellmapi": OpenAICompatBackend(self._freellmapi_url(), c.get("freellmapi.clave", ""),
+                                              c.get("freellmapi.modelo", "auto") or "auto", timeout),
         }
+        self.backends["freellmapi"].name = "freellmapi"
         # motores por hardware (ONNX Runtime GenAI, OpenVINO, LiteRT-LM, ExecuTorch, MLC, TensorRT-LLM, Genie)
         from ..motores.backend import MotorBackend   # noqa: PLC0415 - importa llm.backends
         for mid, info in motores.MOTORES.items():
             self.backends[mid] = MotorBackend(mid, self._resolve(info.formato), self._orden_aceleradores)
         self._avail_cache.clear()
+
+    def actualizar_freellmapi(self) -> None:
+        """Cambia URL, clave y modelo de FreeLLMAPI sin reconstruir el resto (no para llama-server)."""
+        b, c = self.backends.get("freellmapi"), self.config
+        if b is None:
+            return
+        b.base_url, b.api_key = self._freellmapi_url(), c.get("freellmapi.clave", "") or ""
+        b.default_model = c.get("freellmapi.modelo", "auto") or "auto"
+        self._avail_cache.pop("freellmapi", None)
+        self._fl_fallo_hasta, self.fl_ultimo_error = 0.0, ""
+
+    def _freellmapi_url(self) -> str:
+        u = (self.config.get("freellmapi.url", "") or "http://127.0.0.1:3001/v1").rstrip("/")
+        return u if u.endswith("/v1") else u + "/v1"
 
     def hw_dict(self) -> dict:
         try:
@@ -93,7 +114,7 @@ class LLMManager:
         def resolve(model_id: str):
             entry = self.catalog.get(model_id) if model_id else None
             if entry is None:
-                default = self.config.get("llm.default_model", "")
+                default = self._defecto_local()
                 entry = self.catalog.get(default.split(":", 1)[-1]) if default else None
             if entry is None or (not model_id and entry.get("format") != fmt):
                 entry = next((m for m in self.catalog.list() if m.get("format") == fmt and m.get("kind", "llm") == "llm"), None)
@@ -118,16 +139,38 @@ class LLMManager:
         self._avail_cache[name] = (now, ok)
         return ok
 
-    def select(self, spec: str = "default") -> tuple[str, str]:
-        """Devuelve (backend, modelo) para una especificacion."""
+    def _defecto_local(self) -> str:
+        """El modelo local por defecto: llm.default_model o, si es FreeLLMAPI, el que habia antes (freellmapi.previo;
+        vacio = el mejor para este hardware)."""
+        d = str(self.config.get("llm.default_model", "") or "")
+        if d.startswith("freellmapi:"):
+            d = str(self.config.get("freellmapi.previo", "") or "")
+            if d.startswith("freellmapi:"):
+                d = ""
+        return d
+
+    def _freellmapi_ok(self) -> bool:
+        return time.time() >= self._fl_fallo_hasta and self.is_available("freellmapi")
+
+    def select(self, spec: str = "default", local: bool = False) -> tuple[str, str]:
+        """Devuelve (backend, modelo) para una especificacion. local=True: sin FreeLLMAPI (respaldo y pruebas de
+        motor)."""
         if spec and spec != "default" and ":" in spec:
             backend, model = spec.split(":", 1)
             if backend == "nube":   # IA online: solo con clave; si no, el modelo local de siempre
                 if self.backends["nube"].ready(model):
                     return backend, model
+            elif backend == "freellmapi":
+                if not local and self._freellmapi_ok():
+                    return backend, model
             elif backend == "peer" or self.is_available(backend):
                 return backend, model
-        default = self.config.get("llm.default_model", "")
+        default = str(self.config.get("llm.default_model", "") or "")
+        if default.startswith("freellmapi:"):
+            # FreeLLMAPI es el modelo principal (predeterminado desde la 4.4.1); si no responde, el local de siempre
+            if not local and self._freellmapi_ok():
+                return "freellmapi", default.split(":", 1)[1] or "auto"
+            default = self._defecto_local()
         if default and ":" in default:
             backend, model = default.split(":", 1)
             if self.is_available(backend):
@@ -159,10 +202,10 @@ class LLMManager:
         if engine in self.backends and engine != "auto":   # motor elegido al arrancar: primero (si no esta, el siguiente)
             order = [engine] + [n for n in order if n != engine]
         for name in self.backends:  # backends nuevos tras actualizar el proyecto
-            if name not in order and name != "nube":
+            if name not in order and name not in ("nube", "freellmapi"):
                 order.insert(0 if name == "llamaserver" else len(order) - 1, name)
         for name in order:
-            if name != "nube" and self.is_available(name):
+            if name not in ("nube", "freellmapi") and self.is_available(name):
                 return name, ""
         return "builtin", ""
 
@@ -201,6 +244,8 @@ class LLMManager:
             return is_reasoning_model(model or (self.backends["ollama"].models() or [""])[0])
         if backend_name == "openai":
             return is_reasoning_model(model or self.config.get("llm.openai_model", ""))
+        if backend_name == "freellmapi":
+            return is_reasoning_model(model or self.config.get("freellmapi.modelo", ""))
         return False
 
     def thinking_only(self, backend_name: str, model: str) -> bool:
@@ -213,6 +258,28 @@ class LLMManager:
 
     def stream(self, messages: list[dict], spec: str = "default", **opts) -> Iterator[str]:
         backend_name, model = self.select(spec)
+        if backend_name != "freellmapi":
+            yield from self._stream(messages, backend_name, model, opts)
+            return
+        # FreeLLMAPI necesita internet y claves de proveedores: si falla antes de responder, contesta el modelo local
+        dio = False
+        try:
+            for t in self._stream(messages, backend_name, model, dict(opts)):
+                dio = True
+                yield t
+            return
+        except Exception as e:  # noqa: BLE001
+            if dio:
+                raise
+            self._fl_fallo_hasta = time.time() + self.FL_ESPERA
+            self.fl_ultimo_error = f"{type(e).__name__}: {e}"[:300]
+            L.warning("FreeLLMAPI no ha respondido (%s): responde el modelo local", self.fl_ultimo_error)
+        local, lmodel = self.select(spec, local=True)
+        yield from self._stream(messages, local, lmodel, opts)
+
+    FL_ESPERA = 60.0   # segundos sin volver a probar FreeLLMAPI tras un fallo
+
+    def _stream(self, messages: list[dict], backend_name: str, model: str, opts: dict) -> Iterator[str]:
         if backend_name == "peer":
             if not self.remote:
                 raise RuntimeError("Modo cooperativo no activo")
@@ -291,7 +358,7 @@ class LLMManager:
         entry = self._entrada_turno
         if entry is None:
             try:
-                b, m = self.select()
+                b, m = self.select(local=True)
                 entry = self._entrada(b, m) if b in {"llamaserver", "llamacpp", "transformers", *motores.MOTORES} else None
             except Exception:  # noqa: BLE001
                 entry = None
@@ -377,7 +444,7 @@ class LLMManager:
     def native_tools(self, spec: str = "default") -> bool:
         """Backends con llamadas a herramientas nativas (API OpenAI 'tools' + plantilla jinja)."""
         backend = self.select(spec)[0]
-        return backend in ("llamaserver", "openai") and backend not in self.native_off
+        return backend in ("llamaserver", "openai", "freellmapi") and backend not in self.native_off
 
     def has_real_llm(self) -> bool:
         return self.select()[0] != "builtin"

@@ -440,7 +440,7 @@ def after_start(services, tuner: "LiveTuner | None" = None) -> list[str]:
         done.append(f"{r['n_threads']} hilos" + (f" (limitado: {r['throttled']})" if r["throttled"] else "")
                     + f", contexto {r['n_ctx']}, {r['llama_variant'] or 'sin llama.cpp'}")
     try:
-        backend, model = services.llm.select()
+        backend, model = services.llm.select(local=True)
     except Exception:  # noqa: BLE001
         backend, model = "", ""
     if backend == "llamaserver":

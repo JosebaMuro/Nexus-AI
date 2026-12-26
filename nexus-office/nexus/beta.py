@@ -117,10 +117,11 @@ def banco(s, con_llm: bool = True) -> dict:
     out.append(_medir("Grafo: consultar", lambda: len(s.graph.to_json(120)["nodes"]) + 1, "nodos/s", 3))
     out.append(_medir("Agentes: enrutar", lambda: len(s.agents.route("necesito una factura para un cliente")) and 1,
                       "mensajes/s", 10))
-    if con_llm and s.llm.has_real_llm():
+    local = ":".join(s.llm.select(local=True))   # se mide el modelo local, no FreeLLMAPI
+    if con_llm and not local.startswith("builtin"):
         def generar():
             t0, primero, n = time.perf_counter(), None, 0
-            for trozo in s.llm.stream([{"role": "user", "content": "Cuenta del 1 al 30 separando con comas."}],
+            for trozo in s.llm.stream([{"role": "user", "content": "Cuenta del 1 al 30 separando con comas."}], local,
                                       max_tokens=96, temperature=0.0, reasoning="off"):
                 if trozo and primero is None:
                     primero = time.perf_counter() - t0
@@ -131,7 +132,7 @@ def banco(s, con_llm: bool = True) -> dict:
         if r["ok"] and getattr(generar, "primero", None) is not None:
             r["primer_token_ms"] = round(generar.primero * 1000, 1)
         try:
-            r["modelo"] = ":".join(s.llm.select("default"))
+            r["modelo"] = local
         except Exception:  # noqa: BLE001
             pass
         out.append(r)

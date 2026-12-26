@@ -132,10 +132,11 @@ class OllamaEmbedder(Embedder):
         return self.embed([instruct(t, task) for t in texts] if self.instructions else texts)
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        import httpx
+        from ..httpcomun import cliente
         parts = []
         for i in range(0, len(texts), 128):   # lotes acotados: documentos enormes no agotan el tiempo de espera
-            r = httpx.post(f"{self.url}/api/embed", json={"model": self.model, "input": texts[i:i + 128]}, timeout=120)
+            r = cliente(self.url).post(f"{self.url}/api/embed", json={"model": self.model, "input": texts[i:i + 128]},
+                                       timeout=120)
             r.raise_for_status()
             parts.append(np.asarray(r.json()["embeddings"], dtype=np.float32))
         arr = np.vstack(parts) if parts else np.zeros((0, 1), dtype=np.float32)
@@ -272,15 +273,15 @@ class GGUFEmbedder(Embedder):
         return [(t or " ")[: self.MAX_CHARS] + self.eos for t in texts]
 
     def _raw(self, texts: list[str]) -> np.ndarray:
-        import httpx
+        from ..httpcomun import cliente
         with self._lock:
             self._start()
             self._last = time.time()
             if self.local is not None:
                 data = self.local.create_embedding(texts)["data"]
             else:
-                r = httpx.post(f"http://127.0.0.1:{self.port}/v1/embeddings", json={"input": texts, "model": "embed"},
-                               timeout=600)
+                url = f"http://127.0.0.1:{self.port}/v1/embeddings"
+                r = cliente(url).post(url, json={"input": texts, "model": "embed"}, timeout=600)
                 if r.status_code >= 400:
                     raise RuntimeError(f"servidor de embeddings: {r.status_code} {r.text[:200]}")
                 data = r.json()["data"]

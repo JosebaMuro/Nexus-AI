@@ -25,6 +25,7 @@ from ..llm.backends import ToolsUnsupported
 from ..llm.builtin import BuiltinBackend, detect_intent
 from ..memory.embeddings import tokens
 from ..tools import ToolContext
+from ..yamlio import cargar
 
 L = log.get("agents")
 DEFAULTS_DIR = Path(__file__).with_name("defaults")
@@ -103,9 +104,9 @@ class AgentManager:
         agents = {}
         for f in sorted(self.dir.glob("*.yaml")):
             try:
-                spec = AgentSpec.from_dict(yaml.safe_load(f.read_text(encoding="utf-8")))
+                spec = AgentSpec.from_dict(cargar(f.read_text(encoding="utf-8")))
                 if not spec.specialty and (DEFAULTS_DIR / f.name).exists():   # agentes sembrados antes de la 1.6
-                    spec.specialty = (yaml.safe_load((DEFAULTS_DIR / f.name).read_text(encoding="utf-8")) or {}).get(
+                    spec.specialty = (cargar((DEFAULTS_DIR / f.name).read_text(encoding="utf-8")) or {}).get(
                         "specialty", "") or ""
                 agents[spec.id] = spec
             except Exception as e:  # noqa: BLE001

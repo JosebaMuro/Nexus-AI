@@ -17,6 +17,18 @@ import time
 
 from . import bolsa_lab as lab
 
+
+def _pstdev(v) -> float:
+    """Desviacion tipica poblacional en coma flotante (statistics.pstdev usa fracciones exactas: ~100 veces mas lento
+    en las series largas del laboratorio y del analisis; la diferencia es de redondeo)."""
+    v = list(v)
+    n = len(v)
+    if n < 1:
+        raise statistics.StatisticsError("pstdev requires at least one data point")
+    m = math.fsum(v) / n
+    return math.sqrt(math.fsum((x - m) ** 2 for x in v) / n)
+
+
 AVISO = "Cálculo orientativo con datos públicos; no es asesoramiento financiero."
 
 
@@ -105,7 +117,7 @@ def indicadores(pts: list[dict]) -> list[dict]:
     rets = lab.rentabilidades(x)
     if len(rets) > 10:
         periodos = lab.periodos_anio([float(p["ts"]) for p in pts if p.get("ts")])
-        fila("Volatilidad anualizada (%)", statistics.pstdev(rets) * math.sqrt(periodos) * 100)
+        fila("Volatilidad anualizada (%)", _pstdev(rets) * math.sqrt(periodos) * 100)
         fila("Volatilidad EWMA (%)", volatilidad_ewma(rets) * math.sqrt(periodos) * 100)
     fila("Máximo del periodo", max(x), f"{(px / max(x) - 1) * 100:+.1f} % desde el máximo")
     fila("Mínimo del periodo", min(x), f"{(px / min(x) - 1) * 100:+.1f} % desde el mínimo")
@@ -359,7 +371,7 @@ def riesgo(series: list[dict], pesos: dict | None = None, capital: float = 10000
     q = _cuantil(orden, 1 - confianza)
     cola = [x for x in orden if x <= q] or [q]
     raiz = math.sqrt(max(1, int(horizonte)))
-    sd = statistics.pstdev(cartera)
+    sd = _pstdev(cartera)
     z = {0.9: 1.2816, 0.95: 1.6449, 0.975: 1.96, 0.99: 2.3263}.get(round(confianza, 3), 1.6449)
     valor = [1.0]
     for x in cartera:
@@ -382,7 +394,7 @@ def riesgo(series: list[dict], pesos: dict | None = None, capital: float = 10000
     if len(nombres) > 1:
         out["correlaciones"] = [{"a": a, "b": b, "correlacion": _r(_corr(rets[a], rets[b]), 3)}
                                 for i, a in enumerate(nombres) for b in nombres[i + 1:]]
-        indiv = {k: statistics.pstdev(v) for k, v in rets.items()}
+        indiv = {k: _pstdev(v) for k, v in rets.items()}
         suma = sum(abs(w[k]) * indiv[k] for k in rets)
         out["ratio_diversificacion"] = _r(suma / sd, 3) if sd > 0 else None
     return out

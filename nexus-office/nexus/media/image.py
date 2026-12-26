@@ -214,14 +214,15 @@ class ImageEngine:
             prompt = question or "Describe esta imagen con detalle en espanol."
             try:
                 text = "".join(self.llm.stream([{"role": "user", "content": prompt,
-                                                 "images": [base64.b64encode(buf.getvalue()).decode()]}], max_tokens=400))
+                                                 "images": [base64.b64encode(buf.getvalue()).decode()]}],
+                                                ":".join(self.llm.select(local=True)), max_tokens=400))
                 return {"engine": "vision-llm", "description": text, "stats": stats}
             except Exception as e:  # noqa: BLE001
                 L.warning("Analisis con vision fallo: %s", e)
         return {"engine": "pil", "description": stats["summary"], "stats": stats}
 
     def _vision_available(self) -> bool:
-        backend, model = self.llm.select()
+        backend, model = self.llm.select(local=True)   # la vision va siempre con el modelo local
         b = self.llm.backends.get(backend)
         if backend == "llamaserver":
             return b.supports_vision(model)
