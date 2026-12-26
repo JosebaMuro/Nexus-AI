@@ -1,0 +1,64 @@
+{
+  "commit": "e60694271140cb94dd5689b5f73ea4ef4e78c895",
+  "nucleo_esp32": "3.1.1",
+  "nucleo_esp32_nuevo": "3.3.0",
+  "nucleo_esp8266": "3.1.2",
+  "pico_sdk": "2.1.0",
+  "archivos": {
+    "nexusled-esp32.bin": {
+      "version": "1.0.0",
+      "sha256": "02d8c7831ebd9791ff016a4a3983a6cf0f800ef9c51cbac02c974ea94f16d04a",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp32c3.bin": {
+      "version": "1.0.0",
+      "sha256": "884ef6555178759d1addeace6ec2a5a152f047a4cc31b704ffe7a34a1f39f85a",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp32c5.bin": {
+      "version": "1.0.0",
+      "sha256": "7ed354f23b660865f62c830a57517cb8f8fce54ed0953965040bb6f163ae3a5a",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp32c6.bin": {
+      "version": "1.0.0",
+      "sha256": "de54441f8199f912fbb149965d6cf114307d9c2bfcdda67f432ad728e00b4b2f",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp32s2.bin": {
+      "version": "1.0.0",
+      "sha256": "101fa3f0f3dd814880cf04640a6a39dba3203616634042737e01c0c93acf51dc",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp32s3.bin": {
+      "version": "1.0.0",
+      "sha256": "08b27f33cce3d2f80543f90f8b6fd0cf7aed627b174cbac0a9ea933a71710815",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp8266-4m.bin": {
+      "version": "1.0.0",
+      "sha256": "cf875210a5ca9c958074071b9764a8af1355263cc8f1c170abd0466cfc6a4b8d",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp8266-512k.bin": {
+      "version": "1.0.0",
+      "sha256": "ff900fd545acb931d74d1078306f362cfb9315d322e5a6a95cc1849d0b37ef47",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexusled-esp8266.bin": {
+      "version": "1.0.0",
+      "sha256": "90564ecfc45ba20f6287e00a18af77c10741cc539678017196c35d0c115ee757",
+      "grabar": "nexus-flash grabar (0x0)"
+    },
+    "nexuspico-picow.uf2": {
+      "version": "2.0.0",
+      "sha256": "a70d68a428948b82aa0cc53719a5b5dbf8cd125a59bd444fe85c6a6c23704619",
+      "grabar": "copiar a la unidad RPI-RP2"
+    },
+    "nexuswatch-esp32c3.bin": {
+      "version": "1.0.0",
+      "sha256": "4fed6191d0e18104515232521db11bcaba71323a5de4f4cb6405c6f0e966382f",
+      "grabar": "nexus-flash grabar (0x0)"
+    }
+  }
+}

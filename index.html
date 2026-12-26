@@ -1,0 +1,136 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Agente IA · Descargas</title>
+<meta name="description" content="Descargas de Agente IA: instaladores 100 % offline para Windows, Linux, macOS y Android, manuales y código fuente.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#16181d;--muted:#5d6470;--accent:#2457d6;--line:#e3e6eb}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111318;--card:#1a1d24;--text:#e8eaef;--muted:#9aa1ad;--accent:#7aa2ff;--line:#2a2e37}}
+:root[data-theme="dark"]{--bg:#111318;--card:#1a1d24;--text:#e8eaef;--muted:#9aa1ad;--accent:#7aa2ff;--line:#2a2e37}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px;font-size:1.7rem}
+a{color:var(--accent)}.lead{color:var(--muted);margin:0 0 16px}h2{font-size:1.05rem;margin:28px 0 10px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.dl{display:flex;justify-content:space-between;gap:12px;color:var(--accent);text-decoration:none;font-weight:600}
+.name{overflow-wrap:anywhere}.size{color:var(--muted);white-space:nowrap;font-weight:500}
+.desc{margin:4px 0 6px;color:var(--muted);font-size:.92rem}
+.sha{display:block;font-size:.72rem;color:var(--muted);overflow-wrap:anywhere}
+.aviso{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+footer{margin-top:32px;color:var(--muted);font-size:.85rem}
+</style></head><body><main>
+<h1 id="titulo">Agente IA</h1>
+<p class="lead">Oficina de IA local para pymes y particulares: agentes por gremio, bolsa, información del mundo por
+categorías y países, y un terminal de IA para programar. Todos los instaladores son 100 % portables (se instalan sin
+internet), llevan dentro los motores de IA, activan los que sirven en tu equipo (CPU, GPU o NPU) y pueden quedar como
+servicio.</p>
+<p class="lead" id="notas"><a href="https://github.com/JosebaMuro/Nexus-AI/releases/latest">Última versión y notas</a></p>
+<div id="lista"><p class="aviso">Cargando la última versión... Si no aparece, descárgala desde
+<a href="https://github.com/JosebaMuro/Nexus-AI/releases/latest">la página de la última versión</a>.</p></div>
+<footer>Comprueba la integridad con <code>sha256sum -c SHA256SUMS.txt</code>. Versiones anteriores en
+<a href="https://github.com/JosebaMuro/Nexus-AI/releases">todas las versiones</a>.</footer>
+</main>
+<script>
+(function () {
+  var REPO = "JosebaMuro/Nexus-AI";
+  // grupo, patron del nombre y descripcion; gana la primera regla que encaja
+  var REGLAS = [
+    ["Windows", /windows-x64\.exe$/i, "Instalador para Windows 10/11 de 64 bits (Intel y AMD)"],
+    ["Windows", /windows-arm64\.exe$/i, "Instalador para Windows 11 en ARM (Snapdragon X)"],
+    ["Android", /autonomo\.apk$/i, "App completa dentro del móvil (ARM64, Android 9+), con NPU o GPU si acelera"],
+    ["Android", /(vpn|cliente)\.apk$/i, "App ligera que se conecta al Agente IA de la oficina (VPN o Wi-Fi)"],
+    ["Android", /\.apk$/i, "App para Android"],
+    ["macOS", /macos-arm64/i, "Mac con Apple Silicon: descomprimir y abrir Nexus-Office.command"],
+    ["macOS", /macos-x86_64/i, "Mac con Intel: descomprimir y abrir Nexus-Office.command"],
+    ["Linux x86_64", /(x86_64|amd64)\.deb$/i, "Paquete .deb (Debian, Ubuntu)"],
+    ["Linux x86_64", /x86_64\.run$/i, "Instalador autoextraíble"],
+    ["Linux x86_64", /x86_64\.AppImage$/i, "AppImage portable: chmod +x y abrir"],
+    ["Linux x86_64", /x86_64\.flatpak$/i, "Flatpak (pide el runtime de Flathub)"],
+    ["Linux ARM64 y Raspberry Pi", /arm64\.deb$/i, "Paquete .deb (Raspberry Pi OS 64 bits, Debian, Ubuntu)"],
+    ["Linux ARM64 y Raspberry Pi", /aarch64\.run$/i, "Instalador autoextraíble"],
+    ["Linux ARM64 y Raspberry Pi", /aarch64\.AppImage$/i, "AppImage portable"],
+    ["Linux ARM64 y Raspberry Pi", /aarch64\.flatpak$/i, "Flatpak"],
+    ["Ubuntu mínima con Agente IA", /rehacer-ubuntu\.sh$/i, "Rehace la ISO de Ubuntu Server para que la instalación mínima lleve Agente IA (u otro proyecto Python) preinstalado como servicio"],
+    ["Manuales y código fuente", /usuario\.pdf$/i, "Manual de usuario"],
+    ["Manuales y código fuente", /tecnica\.pdf$/i, "Documentación técnica"],
+    ["Manuales y código fuente", /cpp-referencia.*\.zip$/i, "Código de la edición C++ 3.x retirada del repositorio"],
+    ["Manuales y código fuente", /codigo-fuente\.zip$/i, "Código fuente completo"],
+    ["Manuales y código fuente", /^LEEME\.txt$/i, "Instrucciones rápidas por plataforma"],
+    ["Manuales y código fuente", /^SHA256SUMS\.txt$/i, "Sumas de comprobación"]
+  ];
+  var ORDEN = ["Windows", "Android", "Linux x86_64", "Linux ARM64 y Raspberry Pi", "macOS",
+               "Ubuntu mínima con Agente IA", "Manuales y código fuente", "Otros"];
+
+  function tam(b) {
+    if (b >= 1e9) return (b / 1e9).toFixed(2) + " GB";
+    if (b >= 1e6) return Math.round(b / 1e6) + " MB";
+    return Math.max(1, Math.round(b / 1e3)) + " KB";
+  }
+  function el(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt) e.textContent = txt;
+    return e;
+  }
+  function clasificar(nombre) {
+    for (var i = 0; i < REGLAS.length; i++) if (REGLAS[i][1].test(nombre)) return [REGLAS[i][0], REGLAS[i][2], i];
+    return ["Otros", "", REGLAS.length];
+  }
+  function pintar(rel) {
+    var version = (rel.tag_name || "").replace(/^v/, "");
+    document.getElementById("titulo").textContent = "Agente IA " + version;
+    document.title = "Agente IA " + version + " · Descargas";
+    var notas = document.getElementById("notas");
+    notas.textContent = "";
+    var a = el("a", "", "Notas de la versión " + version);
+    a.href = rel.html_url;
+    notas.appendChild(a);
+    if (rel.published_at) notas.appendChild(document.createTextNode(" · publicada el " +
+      new Date(rel.published_at).toLocaleDateString("es-ES", {day: "numeric", month: "long", year: "numeric"})));
+    var grupos = {};
+    (rel.assets || []).forEach(function (as) {
+      var c = clasificar(as.name);
+      (grupos[c[0]] = grupos[c[0]] || []).push({a: as, desc: c[1], n: c[2]});
+    });
+    var lista = document.getElementById("lista");
+    lista.textContent = "";
+    ORDEN.forEach(function (g) {
+      if (!grupos[g]) return;
+      var sec = el("section");
+      sec.appendChild(el("h2", "", g));
+      var ul = el("ul");
+      grupos[g].sort(function (x, y) { return x.n - y.n || (x.a.name < y.a.name ? -1 : 1); });
+      grupos[g].forEach(function (x) {
+        var li = el("li", "item");
+        var d = el("a", "dl");
+        d.href = x.a.browser_download_url;
+        d.setAttribute("download", "");
+        d.appendChild(el("span", "name", x.a.name));
+        d.appendChild(el("span", "size", tam(x.a.size)));
+        li.appendChild(d);
+        if (x.desc) li.appendChild(el("p", "desc", x.desc));
+        if (x.a.digest && /^sha256:/.test(x.a.digest)) {
+          var s = el("code", "sha", x.a.digest.slice(7));
+          s.title = "SHA256";
+          li.appendChild(s);
+        }
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+      lista.appendChild(sec);
+    });
+  }
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest", {headers: {Accept: "application/vnd.github+json"}})
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(pintar)
+    .catch(function () {
+      var lista = document.getElementById("lista");
+      lista.textContent = "";
+      var p = el("p", "aviso", "No se pudo cargar la lista de descargas. Están todas en ");
+      var a = el("a", "", "la página de la última versión");
+      a.href = "https://github.com/" + REPO + "/releases/latest";
+      p.appendChild(a);
+      p.appendChild(document.createTextNode("."));
+      lista.appendChild(p);
+    });
+})();
+</script>
+</body></html>

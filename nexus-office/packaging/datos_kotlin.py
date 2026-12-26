@@ -1,0 +1,71 @@
+"""Datos de la edicion Kotlin (app Android sin Python): los saca de la edicion Python al construir la APK.
+
+Escribe en <carpeta>/datos: config.json (DEFAULTS con los ajustes del movil), agentes.json (agents/defaults en
+JSON), recomendados.json (catalogo de modelos recomendados) y estilos.json (estilos del mejorador de prompts).
+Asi la app Kotlin y el escritorio comparten valores por defecto, agentes y modelos sin copiarlos a mano.
+
+Uso: python packaging/datos_kotlin.py <carpeta-assets>
+"""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+
+# agentes cuyas herramientas llegan en fases siguientes de la edicion Kotlin: se siembran apagados
+AGENTES_PENDIENTES = {"artista": 2, "forjador": 4, "herrero": 4, "profesor": 4}
+PUERTO = 8781   # distinto de la app autonoma Python (8775) para que puedan convivir en el mismo movil
+
+
+def config_movil() -> dict:
+    from nexus.config import DEFAULTS
+    c = copy.deepcopy(DEFAULTS)
+    c["server"]["port"] = PUERTO
+    c["user"]["assistant_name"] = "Agente IA"
+    c["server"]["open_browser"] = False
+    c["llm"]["default_model"] = ""
+    c.setdefault("freellmapi", {})["arrancar"] = False      # en el movil no hay Node: se usa como endpoint
+    c["freellmapi"]["url"] = ""
+    c.setdefault("tools", {})["termux_fuera_libre"] = False  # norma: salir de Termux pide permiso
+    c["tools"].setdefault("disabled", [])
+    c.setdefault("hardware", {})["accel"] = c["hardware"].get("accel", "auto") or "auto"
+    return c
+
+
+def agentes() -> list[dict]:
+    import yaml
+    out = []
+    for f in sorted((RAIZ / "nexus" / "agents" / "defaults").glob("*.yaml")):
+        a = yaml.safe_load(f.read_text(encoding="utf-8"))
+        if a.get("id") in AGENTES_PENDIENTES:
+            a["enabled"] = False
+            a["pendiente_fase"] = AGENTES_PENDIENTES[a["id"]]
+        out.append(a)
+    return out
+
+
+def recomendados() -> list[dict]:
+    from nexus.models.recommended import RECOMMENDED
+    return [dict(r) for r in RECOMMENDED]
+
+
+def estilos() -> dict:
+    from nexus.prompt_enhancer import STYLES
+    return {k: v for k, v in STYLES.items() if k}
+
+
+def main(destino: str) -> None:
+    d = Path(destino) / "datos"
+    d.mkdir(parents=True, exist_ok=True)
+    for nombre, datos in (("config.json", config_movil()), ("agentes.json", agentes()),
+                          ("recomendados.json", recomendados()), ("estilos.json", estilos())):
+        (d / nombre).write_text(json.dumps(datos, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        print(f"  datos/{nombre}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else str(RAIZ / "android-kotlin" / "assets"))
