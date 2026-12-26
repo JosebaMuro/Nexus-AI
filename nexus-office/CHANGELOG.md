@@ -1,5 +1,20 @@
 # Cambios
 
+## Agente IA 4.6.0: app Android en Kotlin con Termux (2026-12-26)
+
+- **Nueva APK `…-android-kotlin.apk` (beta, fase 1)**: Agente IA reescrito entero en Kotlin, sin Python en el móvil.
+  Sirve la misma interfaz con un servidor HTTP/WebSocket propio: chat con agentes y herramientas, modelos GGUF
+  recomendados y descargas, llama.cpp en NPU → GPU → CPU con autoajuste, memoria y aprendizaje, ajustes con PIN,
+  servicio en segundo plano, arranque al encender y GPS. Arranca en segundos y pesa unos 40 MB más los motores
+  (la autónoma de Python, 239 MB). Se instala junto a la autónoma (`ai.agente.ia.kotlin`, puerto 8781).
+- **Termux dentro de la APK** (bootstrap oficial + proot): es el ordenador de los agentes. Dentro de Termux trabajan
+  sin pedir permiso (órdenes, `pkg install`, entornos de desarrollo, internet, ficheros); cualquier acción fuera de
+  Termux pide aprobación con una tarjeta que dice el motivo. `python_exec` funciona dentro de Termux.
+- Lo que aún no está portado (RAG completo, imagen y voz: fase 2; oficina y bolsa: fase 3; Mundo, Herrero, Terminal
+  IA, instaladores y red: fase 4) aparece apagado con el aviso «Aún no disponible en la edición Kotlin».
+- La tarjeta de aprobación de herramientas muestra el motivo cuando lo hay (también en el escritorio).
+- Guía: `docs/ANDROID-KOTLIN.md`; código y construcción: `android-kotlin/README.md`.
+
 ## Agente IA 4.5.0: revisión de rendimiento (2026-12-20)
 
 Revisión del proyecto entero midiendo dónde se pierde el tiempo. Mismas funciones, más rápido y con menos consumo.

@@ -109,6 +109,10 @@ jobs:
           python -m pip install -q markdown playwright && NEXUS_CHROMIUM="$(command -v google-chrome || command -v chromium)" \
             python packaging/build_docs_pdf.py dist || echo "::warning::sin manuales en PDF dentro de la APK"
           python packaging/build_apk_autonomo.py
+          # edicion Kotlin (sin Python en el movil) con Termux dentro como entorno de trabajo de los agentes
+          python -m pip install -q -r requirements.txt patchelf
+          python packaging/fetch_termux.py
+          python packaging/build_apk_kotlin.py
           rm -f dist/*.pdf dist/*codigo-fuente.zip   # solo van dentro de la APK: la Release los toma de entrega.yml
           ls -la dist
           "$BT/apksigner" verify --print-certs dist/*.apk | head -8

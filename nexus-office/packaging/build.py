@@ -458,6 +458,8 @@ macos/    Nexus-Office-{version}-macos-arm64.tar.gz (Apple Silicon) / macos-x86_
 android/  Nexus-Office-{version}-android-autonomo.apk  Agente IA completo dentro del movil (ARM64, Android 9+), sin PC;
                                                   usa la NPU (Snapdragon, Tensor, Dimensity) o la GPU si acelera
           Nexus-Office-{version}-android-vpn.apk       app ligera que conecta con el Agente IA de la oficina (VPN o Wi-Fi)
+          Nexus-Office-{version}-android-kotlin.apk    edicion Kotlin (beta, fase 1): sin Python, arranca en segundos y
+                                                  lleva Termux dentro como el PC de los agentes; se instala junto a la autonoma
 ubuntu/   rehacer-ubuntu.sh   rehace la ISO de Ubuntu Server para que la instalacion minima lleve Agente IA (u otro
           proyecto Python) preinstalado como servicio activo y preconfigurado:
           sudo ./rehacer-ubuntu.sh --descargar 24.04 --deb nexus-office_{version}_amd64.deb --probar

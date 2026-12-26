@@ -68,6 +68,7 @@ NEXUS_CHROMIUM=/ruta/chromium python packaging/build_docs_pdf.py <carpeta>   # m
 | Memoria, RAG, media, red, remoto, dispositivos, MCP | `memory/`, `rag/`, `media/`, `coop/`, `remote/`, `devices/`, `mcp.py` |
 | Empaquetado | `packaging/build.py` (instaladores), `build_apk*.py`, `build_linux_bundles.py`, `build_docs_pdf.py` (capítulos de los PDF), `windows/nexus.nsi`, `ubuntu/` (Ubuntu mínima con el demonio) |
 | Android | `android/` (APK cliente), `android-autonomo/` (APK con todo dentro), `android_main.py`, `android_tune.py` |
+| App Android en Kotlin (4.6, sin Python, con Termux como sandbox de los agentes) | `android-kotlin/` (`nucleo/` sin Android, probable en PC con `pruebas/PlataformaPc.kt`; `android/`), `packaging/build_apk_kotlin.py`, `fetch_termux.py`, `datos_kotlin.py`; fases pendientes en `PENDIENTE` de `Api.kt` |
 | Documentación | `docs/` (`USUARIO.md` manual, `ARQUITECTURA.md`, `MOTORES.md`, `API.md`, `NOVEDADES-4.x.md`...) |
 
 ## Workflows de GitHub Actions
@@ -76,7 +77,7 @@ NEXUS_CHROMIUM=/ruta/chromium python packaging/build_docs_pdf.py <carpeta>   # m
 |---|---|
 | `python.yml` | Pruebas en Linux, Windows y macOS en cada push. |
 | `entrega.yml` | Instaladores de escritorio (Windows, Linux, macOS) y ISO de Ubuntu mínima (manual). |
-| `apk.yml` | APK autónoma y cliente (trozos en la rama `apk-sin-firmar`). |
+| `apk.yml` | APK autónoma, cliente y Kotlin (trozos en la rama `apk-sin-firmar`). |
 | `publicar.yml` | Publica la Release desde la rama temporal `entrega-<versión>` con `entrega/entrega.json`. |
 | `motores-python.yml`, `motores-npu.yml`, `android-npu.yml`, `selector-runtimes.yml`, `gimp-runtimes.yml` | Banco de motores con modelos reales y runtimes que se compilan aparte. |
 | `firmware.yml` | Firmware de las placas y `nexus-flash`. |
