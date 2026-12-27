@@ -65,6 +65,7 @@ NEXUS_CHROMIUM=/ruta/chromium python packaging/build_docs_pdf.py <carpeta>   # m
 | Terminal IA | `terminal/nucleo.py` (sesiones, consola, ficheros, procesos), `terminal/interprete.py`, `terminal/cli.py`, herramientas en `tools/builtin/terminal_tools.py` |
 | Instaladores sin conexión (pestaña INSTALADORES) | `instaladores.py` (catálogo, descarga única con SHA256, importar, servidor de la red local en el puerto 8776), `server/rutas_instaladores.py`, `web/js/instaladores.js`; lo pequeño entra en la APK por `build_apk_autonomo.maletin()` |
 | FreeLLMAPI (endpoint de planes gratis, del proyecto «9000 tokens») | `freellmapi.py` (arranca la incluida, copia la clave unica), `server/rutas_freellmapi.py`, `web/js/freellmapi.js`, motor `freellmapi` en `llm/manager.py`; se empaqueta con `packaging/fetch_freellmapi.py` |
+| Avatares animados (formato Muse de «9000 tokens», uno por agente; estética en salón y despachos) | `avatares_muse.py` (paquetes, agentes, importar/exportar), `avatares_render.py` (dibujo y animación sin IA), `server/rutas_avatares.py`, `web/js/avatares.js`, `lounge.js` (`_aplicarAspecto`) |
 | Memoria, RAG, media, red, remoto, dispositivos, MCP | `memory/`, `rag/`, `media/`, `coop/`, `remote/`, `devices/`, `mcp.py` |
 | Empaquetado | `packaging/build.py` (instaladores), `build_apk*.py`, `build_linux_bundles.py`, `build_docs_pdf.py` (capítulos de los PDF), `windows/nexus.nsi`, `ubuntu/` (Ubuntu mínima con el demonio) |
 | Android | `android/` (APK cliente), `android-autonomo/` (APK con todo dentro), `android_main.py`, `android_tune.py` |

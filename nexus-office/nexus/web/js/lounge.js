@@ -14,6 +14,8 @@
   const HAIR = ["#2a1c14", "#5b3620", "#9a5b2a", "#d8b060", "#1d1d24", "#8c2f1e", "#bdb7af", "#4a3466", "#d9773a"];
   const PANTS = ["#3b4a6b", "#2f3542", "#5c4a3a", "#44544a", "#5d4f6e", "#283a52"];
   const GREEN = "#3fd65a", AMBER = "#ffb020";
+  // conjuntos de los avatares animados (avatares_render.CONJUNTOS) -> ropa del personaje (ver _outfit)
+  const OUTFIT = { camiseta: 0, camisa: 1, americana: 2, sudadera: 3, jersey: 4, polo: 5 };
   // peinados (ver _drawHead): 0 corto · 1 media melena · 2 mono/flequillo · 3 de punta · 4 melena larga · 5 rizado
   const STYLES = { mujer: [1, 4, 4, 5, 2, 1], hombre: [0, 3, 0, 2, 5, 3] };
   function sexOf(a) {
@@ -215,10 +217,34 @@
                look: 0, talk: 0, gest: 0, sip: 0, type: 0, nod: 0, alert: 0, act: null, actEnd: 0, actLook: 0, nextAct: 3 + r() * 6,
                blinkAt: -1, nextBlink: 1 + r() * 3, P: null };
       ch.style = pick(rng(hash(a.id) ^ 0x2f9), STYLES[sexo]);   // peinado segun el sexo elegido
+      this._aplicarAspecto(ch);
       return ch;
+    }
+    /* estetica del avatar animado del agente (pestaña AVATARES): piel, pelo, peinado, ropa... y, si el avatar sale de
+     * una imagen, su cara. Sin avatar se queda el aspecto al azar de siempre. */
+    _aplicarAspecto(ch) {
+      const A = ch.a.aspecto;
+      ch.aspKey = A ? `${A.avatar}:${A.rev}` : "";
+      if (!A) return;
+      if (A.piel) ch.skin = A.piel;
+      if (A.pelo) ch.hair = A.pelo;
+      if (A.pantalon) ch.pants = A.pantalon;
+      if (A.sexo === "mujer" || A.sexo === "hombre") ch.sexo = A.sexo;
+      if (A.peinado !== undefined && A.peinado !== null) ch.style = clamp(+A.peinado | 0, 0, 5);
+      ch.face = null;
+      if (A.cara) { const im = new Image(); im.decoding = "async"; im.src = A.cara; ch.face = im; }
+      ch.L = null;
     }
     /* sexo de un personaje (agente o usuario): si cambia, se rehace su aspecto */
     _resex(ch) {
+      const A = ch.a.aspecto, key = A ? `${A.avatar}:${A.rev}` : "";
+      if (key !== ch.aspKey) {   // otro avatar (o retocado): se rehace su aspecto
+        const fresh = this._makeChar(ch.a);
+        Object.assign(ch, { sexo: fresh.sexo, style: fresh.style, skin: fresh.skin, hair: fresh.hair, pants: fresh.pants,
+                            face: fresh.face || null, aspKey: fresh.aspKey, L: null });
+        return;
+      }
+      if (A) return;   // con avatar manda su aspecto
       const sx = sexOf(ch.a);
       if (sx === ch.sexo) return;
       const fresh = this._makeChar(ch.a);
@@ -347,15 +373,16 @@
     /* rasgos fijos de cada personaje y sus degradados, creados una sola vez en coordenadas locales (pies en 0,0):
      * en cada fotograma solo se trasladan, asi el aspecto mas realista no cuesta tiempo de dibujo */
     _look(ch) {
-      const col = ch.a.color || "#00f0ff";
-      if (ch.L && ch.L.of === col) return ch.L;
+      const col = ch.a.color || "#00f0ff", A = ch.a.aspecto;
+      if (ch.L && ch.L.of === col && ch.L.k === ch.aspKey) return ch.L;
       const r = rng(hash(ch.a.id) ^ 0x51ed27), ctx = this.ctx, low = document.documentElement.hasAttribute("data-lowpower");
       const fem = ch.sexo === "mujer";
-      const outfit = ch.isUser ? 1 : Math.floor(r() * 6), build = fem ? Math.floor(r() * 2) : 1 + Math.floor(r() * 2);
+      let outfit = ch.isUser ? 1 : Math.floor(r() * 6); const build = fem ? Math.floor(r() * 2) : 1 + Math.floor(r() * 2);
       const main = mix(col, "#8d93a0", 0.28), blazer = mix(col, "#2b2f3a", 0.62);
-      const top = outfit === 2 ? blazer : main;
+      let top = outfit === 2 ? blazer : main;
+      if (A) { outfit = OUTFIT[A.conjunto] ?? outfit; if (A.ropa) top = A.ropa; }
       const short = outfit === 0 || outfit === 5;
-      const L = { of: col, low, outfit, top, inner: outfit === 2 ? (r() < 0.5 ? "#eef1f5" : tone(col, 0.72)) : null, tie: outfit === 2 && r() < 0.55,
+      const L = { of: col, k: ch.aspKey, low, outfit, top, inner: outfit === 2 ? (r() < 0.5 ? "#eef1f5" : tone(col, 0.72)) : null, tie: outfit === 2 && r() < 0.55,
                   W: [12.4, 13.8, 15.2][build] * (fem ? 0.93 : 1), w: [9.2, 10.4, 11.8][build] * (fem ? 0.9 : 1), short, fem,
                   eye: pick(r, ["#5a3a22", "#3d6d9a", "#4f7a46", "#7a5a2e", "#6b7680", "#2e2018"]),
                   lip: mix(ch.skin, fem ? "#c23a58" : "#b5485a", fem ? 0.62 : 0.36), glasses: r() < 0.2, beard: !fem && r() < 0.32,
@@ -373,6 +400,11 @@
       pg.addColorStop(0, tone(ch.pants, 0.12)); pg.addColorStop(1, tone(ch.pants, -0.22));
       L.pants = pg;
       for (let i = 0; i < 7; i++) L.strands.push([-8 + i * 2.7 + r() * 1.2, -10 - r() * 3, (r() - 0.5) * 5]);
+      if (A) {   // rasgos del avatar
+        if (A.ojos) L.eye = A.ojos;
+        L.glasses = !!A.gafas; L.beard = !!A.barba && !fem; L.earring = !!A.pendientes; L.tie = outfit === 2 && !!A.corbata;
+        if (outfit === 2) L.inner = "#eef1f5";
+      }
       return (ch.L = L);
     }
 
@@ -538,6 +570,15 @@
         ctx.fillStyle = L.hair; ctx.beginPath(); ctx.ellipse(-ch.look * 1.2, -1.5, 10.8, 11.4, 0, 0, 7); ctx.fill();
         if (!L.low) { ctx.strokeStyle = tone(ch.hair, -0.25); ctx.lineWidth = 0.6; ctx.beginPath(); for (const [x, , c] of L.strands) { ctx.moveTo(x * 0.9, -9); ctx.quadraticCurveTo(x + c * 0.4, 0, x * 0.8, 8); } ctx.stroke(); }
         ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.ellipse(-4, -6, 4, 2.5, -0.5, 0, 7); ctx.fill();
+        ctx.restore(); return;
+      }
+      if (ch.face && ch.face.complete && ch.face.naturalWidth) {   // avatar de imagen: su cara, redonda
+        const r = 12.6 + ch.talk * Math.max(0, Math.sin(t * 9 + ch.seed)) * 0.25;
+        ctx.save(); ctx.beginPath(); ctx.arc(ch.look * 0.8, -1, r, 0, 7); ctx.clip();
+        ctx.drawImage(ch.face, ch.look * 0.8 - r, -1 - r, r * 2, r * 2); ctx.restore();
+        ctx.strokeStyle = rgba(ch.a.color || "#00f0ff", 0.85); ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(ch.look * 0.8, -1, r, 0, 7); ctx.stroke();
+        const bl = t - ch.blinkAt;   // parpadeo: un destello suave para que no parezca una foto quieta
+        if (bl >= 0 && bl < 0.13) { ctx.fillStyle = "rgba(0,0,0,.08)"; ctx.beginPath(); ctx.arc(ch.look * 0.8, -1, r, 0, 7); ctx.fill(); }
         ctx.restore(); return;
       }
       const fx = ch.look * 3, talk = ch.talk;

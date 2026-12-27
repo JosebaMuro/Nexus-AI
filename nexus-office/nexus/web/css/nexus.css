@@ -626,3 +626,31 @@ body.flat .panel::before, body.flat .panel::after { display: none; }
 .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: livepulse 1.6s infinite; }
 .live-dot.off { background: var(--muted); box-shadow: none; animation: none; }
 @keyframes livepulse { 50% { opacity: .35; } }
+
+/* avatares animados (formato Muse) */
+.avm-agentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.avm-ag { border: 1px solid var(--line); border-radius: 12px; background: var(--shade); padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.avm-ag .th, .avm-card .th { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #0b0f18; }
+.avm-ag .th img, .avm-ag .th video, .avm-card .th img, .avm-card .th video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avm-ag b, .avm-card b { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avm-ag select { font-size: .75rem; padding: 4px 6px; }
+.avm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.avm-card { border: 1px solid var(--line); border-radius: 12px; background: var(--shade); padding: 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: pointer; }
+.avm-card:hover { border-color: var(--line-strong); }
+.avm-card small { color: var(--muted); font-size: .7rem; }
+.avm-dialog { width: min(980px, 96vw); }
+.avm-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; margin-top: 10px; }
+@media (max-width: 760px) { .avm-editor { grid-template-columns: 1fr; } }
+.avm-player { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #0b0f18; }
+.avm-player img, .avm-player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avm-player .mk { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); pointer-events: none; }
+.avm-player.marcando { cursor: crosshair; outline: 2px dashed var(--accent); }
+.avm-estados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.avm-estados button.on { border-color: var(--accent); color: var(--accent); }
+.avm-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.avm-form label { display: flex; flex-direction: column; gap: 2px; font-size: .75rem; color: var(--muted); }
+.avm-form input[type=color] { width: 100%; height: 30px; padding: 0 2px; border-radius: 6px; border: 1px solid var(--line); background: none; }
+.avm-clips { width: 100%; font-size: .78rem; }
+.avm-clips td { padding: 3px 4px; border-top: 1px solid var(--line); }
+.avatar-wrap .avm-chat { position: absolute; inset: 0; display: grid; place-items: center; }
+.avatar-wrap .avm-chat img, .avatar-wrap .avm-chat video { width: min(100%, 100vh); max-width: 100%; max-height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px; }
