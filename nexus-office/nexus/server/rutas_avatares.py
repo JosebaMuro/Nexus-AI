@@ -1,5 +1,8 @@
 """Rutas de los avatares animados con formato Muse (nexus/avatares_muse.py): lista con el avatar de cada agente,
-ficheros (los clips que faltan se generan al pedirlos), crear, importar, exportar, editar y asignar."""
+ficheros (los clips que faltan se generan al pedirlos), crear, importar, exportar, editar y asignar.
+
+Son ajustes de aspecto: cualquier usuario de la oficina los puede cambiar (en la 4.7.0 pedian modo administrador y
+no se veia como asignar un avatar a cada agente). Solo importar desde una carpeta del equipo lo pide."""
 from __future__ import annotations
 
 import asyncio
@@ -68,7 +71,7 @@ def registrar(app, S, require_admin) -> None:
         tipo = TIPOS.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         return FileResponse(p, media_type=tipo, headers={"Cache-Control": "public, max-age=86400"})
 
-    @app.post("/api/avatares-animados/crear", dependencies=admin)
+    @app.post("/api/avatares-animados/crear")
     async def av_crear(nombre: str = Form(""), peticion: str = Form(""), color: str = Form("#00f0ff"),
                        aspecto: str = Form(""), agente: str = Form(""), imagen: UploadFile | None = File(None)):
         """Desde una imagen (se anima en local), desde una peticion (la imagen la dibuja la IA, si la hay) o, sin
@@ -97,7 +100,7 @@ def registrar(app, S, require_admin) -> None:
             await asyncio.to_thread(_asignar, a["id"], f"agente:{agente}")
         return {"avatar": M.resumen(a), **(await asyncio.to_thread(estado))}
 
-    @app.post("/api/avatares-animados/importar", dependencies=admin)
+    @app.post("/api/avatares-animados/importar")
     async def av_importar(ficheros: list[UploadFile] = File(...), nombre: str = Form("")):
         datos = {}
         for f in ficheros:
@@ -110,7 +113,7 @@ def registrar(app, S, require_admin) -> None:
         creados = await hilo(M.importar_carpeta, ruta)
         return {"importados": [M.resumen(a) for a in creados], **(await asyncio.to_thread(estado))}
 
-    @app.post("/api/avatares-animados/asignar", dependencies=admin)
+    @app.post("/api/avatares-animados/asignar")
     async def av_asignar(avatar: str = Body(""), quien: str = Body(...)):
         await hilo(_asignar, avatar, quien)
         return await asyncio.to_thread(estado)
@@ -121,7 +124,7 @@ def registrar(app, S, require_admin) -> None:
         return Response(datos, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
-    @app.post("/api/avatares-animados/{aid}", dependencies=admin)
+    @app.post("/api/avatares-animados/{aid}")
     async def av_editar(aid: str, body: dict = Body(...)):
         if "nombre" in body:
             await hilo(M.renombrar, aid, str(body["nombre"]))
@@ -133,22 +136,22 @@ def registrar(app, S, require_admin) -> None:
             await hilo(M.rehacer, aid)
         return await asyncio.to_thread(estado)
 
-    @app.post("/api/avatares-animados/{aid}/imagen", dependencies=admin)
+    @app.post("/api/avatares-animados/{aid}/imagen")
     async def av_imagen(aid: str, imagen: UploadFile = File(...)):
         await hilo(M.cambiar_imagen, aid, await imagen.read())
         return await asyncio.to_thread(estado)
 
-    @app.post("/api/avatares-animados/{aid}/clip/{est}", dependencies=admin)
+    @app.post("/api/avatares-animados/{aid}/clip/{est}")
     async def av_clip(aid: str, est: str, clip: UploadFile = File(...), oscuro: bool = Form(False)):
         await hilo(M.poner_clip, aid, est, clip.filename or "clip.mp4", await clip.read(), oscuro)
         return await asyncio.to_thread(estado)
 
-    @app.delete("/api/avatares-animados/{aid}/clip/{est}", dependencies=admin)
+    @app.delete("/api/avatares-animados/{aid}/clip/{est}")
     async def av_quitar_clip(aid: str, est: str, oscuro: bool = False):
         await hilo(M.quitar_clip, aid, est, oscuro)
         return await asyncio.to_thread(estado)
 
-    @app.delete("/api/avatares-animados/{aid}", dependencies=admin)
+    @app.delete("/api/avatares-animados/{aid}")
     async def av_borrar(aid: str):
         s = S()
         for ag in s.agents.list():

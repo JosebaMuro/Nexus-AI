@@ -35,7 +35,7 @@ DEFAULTS: dict[str, Any] = {
         "memory_enabled": True,
         "accent_color": "#00f0ff",
         "avatar_enabled": True,
-        "avatar_style": "geisha",      # geisha (3D) | grafo (2D) | glb (modelo propio)
+        "avatar_style": "muse",        # muse (avatar animado del agente) | geisha (3D) | grafo (2D) | glb (modelo propio)
         "avatar_model": "",            # URL del modelo GLB/GLTF/VRM subido
         "theme": {},                   # tema del editor ({} = plantilla "neon")
     },
@@ -147,7 +147,7 @@ DEFAULTS: dict[str, Any] = {
     # mesa de bolsa: SIEMPRE simulada (sin dinero ni ordenes reales); precios reales con conexion
     "avatares": {"sketchfab_token": ""},  # clave de API de Sketchfab para descargar (buscar no la necesita)
     # avatares animados (formato Muse): formato de los clips generados, avatar de la IA en el chat y el tuyo
-    "avatares_animados": {"formato": "auto", "ia": "", "yo": ""},
+    "avatares_animados": {"formato": "auto", "ia": "", "yo": "", "chat_puesto": False},
     "bolsa": {"datos": "reales",            # reales (con conexion; sin ella, simulados) | simulados
               "refresco_s": 20,             # cada cuanto se piden cotizaciones reales
               "sec_agente": "",             # como se identifica ante SEC EDGAR (vacio = nombre generico)

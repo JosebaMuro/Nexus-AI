@@ -116,7 +116,7 @@
     <!-- ================= SALON VIRTUAL ================= -->
     <section class="view" id="view-lounge">
       <div class="view-title">SALÓN VIRTUAL DE AGENTES</div>
-      <div class="seg lounge-tabs" id="lounge-tabs"><button data-ltab="salon" class="on">SALÓN</button><button data-ltab="despachos">DESPACHOS</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><div class="seg lounge-tabs" id="lounge-tabs"><button data-ltab="salon" class="on">SALÓN</button><button data-ltab="despachos">DESPACHOS</button></div><button class="btn sm" id="lounge-avatares" onclick="NexusUI.go('avatares')" title="Elige el avatar de cada agente: así se le ve en el salón y en su despacho">AVATARES DE LOS AGENTES</button></div>
       <div class="grid" style="grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)">
         <div class="panel" style="padding:0;overflow:hidden">
           <div class="lounge-stage" id="lounge-stage"><canvas id="lounge-canvas"></canvas></div>
@@ -144,14 +144,14 @@
       <div class="panel col" style="margin-bottom:16px">
         <h3>Avatares de los agentes <span class="sub">cada agente se ve así en el salón y en su despacho</span></h3>
         <div class="avm-agentes" id="avm-agentes"><span class="muted">Cargando…</span></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="muted">La IA en el chat</span><select class="input admin-only" id="avm-ia" style="width:auto"></select>
-          <span class="muted" style="margin-left:12px">Tu personaje</span><select class="input admin-only" id="avm-yo" style="width:auto"></select>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="muted">La IA en el chat</span><select class="input" id="avm-ia" style="width:auto"></select>
+          <span class="muted" style="margin-left:12px">Tu personaje</span><select class="input" id="avm-yo" style="width:auto"></select>
           <button class="btn sm" id="avm-usar-chat" title="Muestra en el chat el avatar animado del agente que contesta">USAR EN EL CHAT</button></div>
       </div>
       <div class="panel col">
         <h3>Biblioteca <span class="sub" id="avm-info"></span></h3>
         <p class="muted" style="margin:0 0 8px">Como los avatares de Meta Muse: una imagen y un clip en bucle por cada estado (despertando, en reposo, pensando, esperando a sus ayudantes, creando algo y ¡hecho!). Se crean desde una imagen, una petición a la IA o un personaje dibujado, y se importan y exportan como paquete Muse (.zip). Todo se anima en el equipo, sin conexión.</p>
-        <div class="row admin-only" style="flex-wrap:wrap"><button class="btn primary" id="avm-crear">CREAR AVATAR</button><button class="btn" id="avm-importar">IMPORTAR PAQUETE (.zip, imagen o clips)</button><input type="file" id="avm-file" multiple hidden accept=".zip,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.json"></div>
+        <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="avm-crear">CREAR AVATAR</button><button class="btn" id="avm-importar">IMPORTAR PAQUETE (.zip, imagen o clips)</button><input type="file" id="avm-file" multiple hidden accept=".zip,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.json"></div>
         <div class="avm-grid" id="avm-grid"></div>
       </div>
     </section>
