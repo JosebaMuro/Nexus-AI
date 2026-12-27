@@ -45,6 +45,14 @@ GPU_NATIVE = ("libllama-server-gpu.so", "libllama-server-impl.so", "libllama-com
 NPU_NATIVE = ("libggml-hexagon.so",)
 
 
+def efesto_native() -> list[Path]:
+    """Bibliotecas de Efesto para Android (packaging/fetch_efesto.py --target android-arm64), si estan."""
+    d = ROOT / ".cache" / "desktop-runtimes" / "android-arm64" / "efesto"
+    libs = sorted(d.glob("libefesto-*.so")) if d.is_dir() else []
+    need = {"libefesto-ld.so", "libefesto-run.so", "libefesto-aot.so"}
+    return libs if need <= {f.name for f in libs} else []
+
+
 def gpu_native() -> list[str]:
     """Bibliotecas del llama-server con GPU presentes en el runtime (todas o ninguna), y las de la NPU si estan."""
     lib = RUNTIME / "lib"
@@ -198,6 +206,15 @@ def build() -> Path:
             z.write(f, f"lib/arm64-v8a/{f.name}")
         for lic in sorted(MOTORES.glob("LICENSE*")) + sorted(MOTORES.glob("VERSIONS*")) if MOTORES.is_dir() else []:
             z.write(lic, f"assets/LICENSES/motores/{lic.name}")
+        # Efesto (proyecto Herrero) para la pestana HERRERO: snapshot AOT + dartaotruntime + glibc de Termux
+        # (packaging/fetch_efesto.py --target android-arm64); nexus/efesto.py y Efesto.kt lo lanzan con el cargador
+        ef = efesto_native()
+        print(f"[apk] Efesto: {len(ef)} bibliotecas ({sum(f.stat().st_size for f in ef) / 1e6:.0f} MB)" if ef
+              else "[apk] Efesto: no (la pestana HERRERO usa el motor clasico)")
+        for f in ef:
+            z.write(f, f"lib/arm64-v8a/{f.name}")
+        if ef:
+            z.write(ef[0].parent / "efesto.json", "assets/efesto.json")
         # VPN WireGuard para «Conectar a mi ordenador» (la misma de la app VPN): solo ARM64, como el resto
         wg = base.wireguard_libs()["arm64-v8a"]
         z.writestr("lib/arm64-v8a/libwg-go.so", wg)

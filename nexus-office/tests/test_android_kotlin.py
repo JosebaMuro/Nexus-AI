@@ -21,7 +21,7 @@ def test_datos_kotlin(tmp_path):
     assert cfg["tools"]["termux_fuera_libre"] is False        # fuera de Termux siempre se pide permiso
     agentes = {a["id"]: a for a in json.loads((d / "agentes.json").read_text(encoding="utf-8"))}
     assert agentes["nexus"].get("enabled", True)
-    assert agentes["herrero"]["enabled"] is False and agentes["herrero"]["pendiente_fase"] == 4
+    assert agentes["herrero"].get("enabled", True) and "pendiente_fase" not in agentes["herrero"]   # Efesto (4.8)
     assert json.loads((d / "recomendados.json").read_text(encoding="utf-8"))
     assert json.loads((d / "estilos.json").read_text(encoding="utf-8"))
 

@@ -171,14 +171,16 @@ def offline(target: str, dest: Path) -> None:
     # llama-server y sd-cli precompilados (todas las variantes: CPU, Vulkan, CUDA, Metal): sin descargar runtimes
     # tambien LiteRT-LM y Qualcomm Genie (bibliotecas que la capa nexus/motores carga con ctypes)
     for rt, exe in (("llama", "llama-server"), ("sd", "sd-cli"), ("litert", "LiteRT-LM"), ("genie", "Genie (QAIRT)"),
-                    ("freellmapi", "FreeLLMAPI")):
+                    ("freellmapi", "FreeLLMAPI"), ("efesto", "Efesto")):
         src = DESKTOP_RT / target / rt
         if src.is_dir() and any(src.iterdir()):
             shutil.copytree(src, dest / "bundled" / "runtimes" / rt)
             log(f"offline: {exe} {', '.join(sorted(p.name for p in src.iterdir()))}")
         else:
             log(f"offline: sin {exe} precompilado para {target}" + (
-                " (packaging/fetch_freellmapi.py)" if rt == "freellmapi" else "" if rt in ("litert", "genie")
+                " (packaging/fetch_freellmapi.py)" if rt == "freellmapi" else
+                " (packaging/fetch_efesto.py: la pestana HERRERO usa el motor clasico)" if rt == "efesto"
+                else "" if rt in ("litert", "genie")
                 else " (se descargara desde Sistema > Runtimes)"))
     # motor «llama.cpp integrado» del selector de inicio: wheel de llama-cpp-python de la plataforma del Python
     # (Windows ARM usa el Python x64) mas sus dependencias puras; se instala sin red al elegirlo
@@ -220,7 +222,7 @@ def archive(target: str, dest: Path, suffix: str = "") -> Path:
     else:
         def mode(ti: tarfile.TarInfo) -> tarfile.TarInfo:
             name = ti.name
-            if "/bundled/runtimes/gimp/" in name:   # GIMP lleva sus propios ejecutables y plugins: permisos tal cual
+            if "/bundled/runtimes/gimp/" in name or "/bundled/runtimes/efesto/" in name:   # GIMP y Efesto: permisos tal cual
                 ti.mode = (ti.mode & 0o755) | 0o644 if not ti.issym() else ti.mode
             elif ti.isdir() or name.endswith((".sh", ".command")) or "/MacOS/" in name or (
                     "/bundled/runtimes/" in name and name.rsplit("/", 1)[-1] in ("llama-server", "sd-cli", "node")):
@@ -257,7 +259,7 @@ def deb(target: str, dest: Path) -> Path:
 
         def filt(ti):
             ti.uid = ti.gid = 0
-            if "/bundled/runtimes/gimp/" in ti.name:   # GIMP: permisos de sus ejecutables y plugins tal cual
+            if "/bundled/runtimes/gimp/" in ti.name or "/bundled/runtimes/efesto/" in ti.name:   # GIMP y Efesto: permisos tal cual
                 ti.mode = (ti.mode & 0o755) | 0o644
             else:
                 ti.mode = 0o755 if ti.isdir() or ti.name.endswith(".sh") or ti.name.rsplit("/", 1)[-1] in ("llama-server", "sd-cli", "node") \

@@ -231,6 +231,8 @@ pre.code { margin: 0; padding: 12px; border-radius: 10px; background: var(--code
   border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .chip.done { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
 .chip.err { border-color: var(--bad); color: var(--bad); }
+.chip.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+button.chip { cursor: pointer; }
 .chip .spin { width: 9px; height: 9px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .msg-actions { display: flex; gap: 4px; margin: 4px 6px 0; opacity: 0; transition: .2s; }

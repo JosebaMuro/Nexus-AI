@@ -1,5 +1,30 @@
 # Cambios
 
+## Efesto en la pestaña Herrero (para la próxima versión)
+
+- La pestaña **HERRERO** lleva dentro **Efesto 4.4.0** (la última versión del proyecto Herrero,
+  https://github.com/josebamuro/herrero): su motor nativo (Dart compilado, el mismo de la app Efesto) entiende la
+  petición, enseña **«Lo que he entendido»** con el origen de cada dato y deja corregir la ficha, y calcula **13
+  tipologías** (nave, marquesina/porche/pérgola, entreplanta, escalera, pasarela, barandilla, cubierta de cerchas,
+  torre o bancada, estantería de carga, cancela, valla, pórtico de polipasto y poste).
+- Resultado por pestañas: resumen, cálculo (aprovechamiento η), despiece, **optimizador de corte** (barras de 12 y 6 m,
+  retales y merma), chapas y tornillería, soldadura, montaje, **presupuesto** con la base de precios de Efesto,
+  normativa y ficheros: **proyecto en PDF**, **planos CAD A3** (color y plotter), **DXF 2D**, **modelo 3D en DXF y
+  SketchUp 2017 (.dae)**, **render 3D con sombras**, isométrica, despiece y presupuesto en CSV, memoria de cálculo y
+  **apartados por destinatario** (resumen, cálculo, materiales, fabricación, soldadura, montaje, planos y presupuesto).
+- **Proyectos de Efesto** (guardar con cliente y obra, abrir, borrar) y **prontuario de 37 series de perfiles**. La
+  pestaña usa la carpeta de datos de la app Efesto del equipo: proyectos y base de precios son los mismos.
+- En Windows y Linux viene además la **app completa de Efesto** (botón *ABRIR EFESTO COMPLETO*): editor gráfico 2D/3D,
+  importar planos y croquis, facturas y tarifas, distribuidores cercanos y foto con IA.
+- El **agente Herrero** calcula con Efesto (deja PDF, planos, DXF, SketchUp, render, CSV y memoria en
+  `outputs/herrero/`); el motor clásico sigue de respaldo y a petición (`motor: clasico`).
+- Si hay clave de FreeLLMAPI, Efesto la usa como endpoint de IA para entender mejor la petición.
+- **Android**: el mismo motor va dentro de la APK autónoma y de la **app Kotlin** (snapshot AOT de Dart para ARM64 con
+  la glibc de Termux, unos 18 MB): en la app Kotlin la pestaña Herrero y el agente Herrero dejan de estar pendientes.
+  No se reescribe en Kotlin: el cálculo ya tarda 7-9 ms y Kotlin no lo mejoraría (ver docs/HERRERO.md).
+- Empaquetado: `packaging/fetch_efesto.py` (Release de Efesto en Windows y Linux; compilado del código en macOS y
+  Android); la prueba de humo de cada instalador arranca Efesto y calcula una nave con su PDF.
+
 ## Agente IA 4.7.0: avatares animados por agente y app Kotlin con RAG, medios, oficina y bolsa (2026-12-27)
 
 ### App Android en Kotlin (fases 2 y 3)

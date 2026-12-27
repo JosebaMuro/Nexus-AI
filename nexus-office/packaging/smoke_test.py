@@ -101,6 +101,22 @@ def main() -> int:
             check(bool(fl.get("es_principal") and fl.get("arrancar") and fl.get("responde") and fl.get("clave_puesta")
                        and str(fl.get("contesta", "")).startswith("freellmapi:")),
                   "FreeLLMAPI predeterminada: modelo principal, arrancada sola y con su clave")
+        if not os.environ.get("NEXUS_SIN_EFESTO"):
+            # Efesto (pestana HERRERO): su servidor nativo arranca desde el paquete y calcula una nave con PDF
+            try:
+                ef = call("/api/herrero/efesto", timeout=60)
+                print(json.dumps({k: ef.get(k) for k in ("instalado", "en_marcha", "app", "version", "error")}, ensure_ascii=False))
+                check(bool(ef.get("instalado") and ef.get("en_marcha") and not ef.get("error")),
+                      f"Efesto {ef.get('version')} incluido y en marcha" + (" con la app completa" if ef.get("app") else ""))
+                r = call("/api/herrero/efesto/calcular", {"texto": "nave a dos aguas de 30 x 15 m, 6 m al alero, en Vitoria"},
+                         timeout=120)
+                kg = r["resultado"]["resumen"]["acero_kg"]
+                pdf = next(f["url"] for f in r["ficheros"] if f["nombre"] == "proyecto.pdf")
+                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}{pdf}", timeout=120) as resp:
+                    cab = resp.read(5)
+                check(kg > 1000 and cab == b"%PDF-", f"Efesto calcula una nave ({kg:.0f} kg) y saca el PDF")
+            except Exception as e:  # noqa: BLE001
+                check(False, f"Efesto: {e}")
         engines = {e["id"]: e for e in opts["engines"]}
         wanted = ["llamaserver"] + ([] if os.environ.get("NEXUS_SIN_INTEGRADO") else ["llamacpp"])
         for eng in wanted:

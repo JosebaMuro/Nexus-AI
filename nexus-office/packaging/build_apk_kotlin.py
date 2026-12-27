@@ -135,6 +135,15 @@ def build() -> Path:
             z.write(auto.RUNTIME / "lib" / n, f"lib/arm64-v8a/{n}")
         for f in sorted((TERMUX / "jni").glob("*.so")):
             z.write(f, f"lib/arm64-v8a/{f.name}")
+        # Efesto (proyecto Herrero) para la pestana HERRERO: snapshot AOT + dartaotruntime + glibc de Termux
+        # (packaging/fetch_efesto.py --target android-arm64); nexus/efesto.py y Efesto.kt lo lanzan con el cargador
+        ef = auto.efesto_native()
+        print(f"[apk-kotlin] Efesto: {len(ef)} bibliotecas ({sum(f.stat().st_size for f in ef) / 1e6:.0f} MB)" if ef
+              else "[apk-kotlin] Efesto: no (la pestana HERRERO usa el motor clasico)")
+        for f in ef:
+            z.write(f, f"lib/arm64-v8a/{f.name}")
+        if ef:
+            z.write(ef[0].parent / "efesto.json", "assets/efesto.json")
         # el bootstrap ya va comprimido: se guarda tal cual y la app lo lee en streaming
         z.write(TERMUX / "bootstrap-aarch64.zip", "assets/termux/bootstrap-aarch64.zip", compress_type=zipfile.ZIP_STORED)
         z.writestr("assets/termux/bootstrap-aarch64.zip.info", (TERMUX / "LICENSES.txt").read_text(encoding="utf-8"))
