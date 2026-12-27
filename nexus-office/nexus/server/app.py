@@ -642,8 +642,16 @@ def create_app(services: Services | None = None) -> FastAPI:
     def lounge():
         from dataclasses import asdict
         s = S()
+        from .. import avatares_muse
+        agentes = []
+        for a in s.agents.list():   # cada agente con la estetica de su avatar (salon y despachos)
+            d = asdict(a)
+            d["aspecto"] = avatares_muse.aspecto_escena(avatares_muse.avatar_de_agente(a))
+            agentes.append(d)
+        yo = s.config.get("avatares_animados.yo", "") or ""
         return {"messages": s.lounge.history(150), "skills": s.lounge.skills(), "proposals": s.lounge.proposals(),
-                "gaps": s.lounge.detect_gaps(), "agents": [asdict(a) for a in s.agents.list()], "busy": s.lounge.busy}
+                "gaps": s.lounge.detect_gaps(), "agents": agentes, "busy": s.lounge.busy,
+                "yo": avatares_muse.aspecto_escena(avatares_muse.cargar(yo)) if yo else None}
 
     @app.post("/api/lounge/meet")
     def lounge_meet(topic: str = Body("", embed=True)):
@@ -2094,6 +2102,8 @@ def create_app(services: Services | None = None) -> FastAPI:
     rutas_instaladores.registrar(app, require_admin)             # instaladores sin conexion y reparto por la red
     from . import rutas_freellmapi
     rutas_freellmapi.registrar(app, S, require_admin)            # FreeLLMAPI como endpoint LLM
+    from . import rutas_avatares
+    rutas_avatares.registrar(app, S, require_admin)              # avatares animados (formato Muse), uno por agente
     from . import rutas_turnos
     rutas_turnos.registrar(app, S, require_admin)                 # turnos de modelos con la memoria justa
     return app

@@ -212,6 +212,14 @@ La lista marca con **anfitrión** el instalador del equipo donde corre Nexus-Off
 corresponde al móvil o PC desde el que miras. Pulsa **DESCARGAR**. En la app Android, eliges dónde guardar el fichero;
 después ábrelo para instalarlo.
 
+## Avatares animados por agente
+
+Cada agente tiene su **avatar animado** (formato Muse, el sistema de avatares de «9000 tokens»): una imagen y un clip
+por estado (despertando, en reposo, pensando, esperando a sus ayudantes, creando algo y ¡hecho!). En la pestaña
+**AVATARES** eliges el de cada agente, lo retocas (peinado, colores, gafas…), creas uno desde una foto, un dibujo o una
+petición a la IA, e importas o exportas paquetes Muse (.zip). El agente se ve con la **estética de su avatar** en el
+chat, en su despacho y en la sala de reuniones del salón. Ver [AVATARES-ANIMADOS.md](AVATARES-ANIMADOS.md).
+
 ## Lo nuevo de la 4.3
 
 - **Turnos de modelos** (Sistema): si la memoria no da para todos los modelos a la vez, se cargan según el paso del

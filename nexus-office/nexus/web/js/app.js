@@ -148,6 +148,7 @@
   const avatar = {
     setState: (s) => avatarImpl.setState(s), setLevel: (v) => { avatarImpl.setLevel(v); if (devSync.last === "speaking" || devSync.last === "listening") syncDevices(devSync.last, v); },
     update: (g) => { lastGraph = g; avatarImpl.update(g); }, setAccent: (c) => avatarImpl.setAccent(c),
+    setAgent: (id) => { if (avatarImpl.setAgent) avatarImpl.setAgent(id); },
     get level() { return avatarImpl.level || 0; },
   };
   window.NexusAvatarActual = () => avatarImpl;   // para diagnosticar el avatar desde la consola
@@ -161,6 +162,9 @@
     avatarStyle = key;
     if (style === "grafo" || (style === "glb" && !modelUrl)) {
       canvas2d.classList.remove("hidden"); graphAvatar.paused = false;
+    } else if (style === "muse" && window.NexusMuse) {   // avatar animado (formato Muse) del agente que contesta
+      canvas2d.classList.add("hidden"); graphAvatar.paused = true;
+      avatarImpl = NexusMuse.create(wrap);
     } else {
       try {
         await when3d();
@@ -281,7 +285,7 @@
   function onEvent(e) {
     switch (e.type) {
       case "session": S.session = e.session_id; local.set("nexus_session", e.session_id); break;
-      case "agent": if (current && !e.sub) current.setAgent(e); break;
+      case "agent": if (current && !e.sub) { current.setAgent(e); avatar.setAgent(e.agent || e.id); } break;
       case "state": setState(e.state); break;
       case "token": current && current.append(e.text); if (Live.on && !e.sub) Live.token(e.text); break;
       case "reasoning": current && current.reason(e.text); break;
@@ -825,7 +829,7 @@
     $("#badge-lounge").classList.add("hidden"); $("#badge-lounge").textContent = "";
     const d = await api("/api/lounge");
     if (!room) window.__lounge = room = new LoungeRoom($("#lounge-canvas"));
-    room.setAgents(d.agents); room.setUser({ sexo: S.cfg.sexo || "", name: S.cfg.user_name || "Tú" });
+    room.setAgents(d.agents); room.setUser({ sexo: S.cfg.sexo || "", name: S.cfg.user_name || "Tú", aspecto: d.yo || null });
     if (offices) { offices.setAgents(d.agents); api("/api/agentes/actividad").then((a) => offices.setActivity(a)).catch(() => {}); }
     $("#lounge-log").innerHTML = d.messages.map(loungeLine).join("") || `<div class="muted">El salón está tranquilo. Convoca una reunión.</div>`;
     $("#lounge-log").scrollTop = 1e9; $("#lounge-count").textContent = `${d.messages.length} mensajes`; meetBusy(!!d.busy);
@@ -1335,6 +1339,7 @@
       <label class="field">Voz propia (nombre de una voz del equipo o del navegador; vacío = la general)<input class="input" name="voz" list="voces-equipo" value="${esc(a.voz || "")}" placeholder="p. ej. Helena, Pablo, Google español"></label>
       <label class="field">Velocidad de su voz (0 = la general)<input class="input" name="voz_ritmo" type="number" min="0" max="2" step="0.1" value="${a.voz_ritmo || 0}"></label>
       <label class="field">Aspecto en el salón y su despacho<select class="input" name="sexo">${[["", "Al azar"], ["mujer", "Mujer"], ["hombre", "Hombre"]].map(([v, l]) => `<option value="${v}" ${(a.sexo || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="field">Avatar animado (su estética en el chat, el salón y su despacho)<select class="input" name="avatar"><option value="">El suyo (automático)</option>${a.avatar ? `<option value="${esc(a.avatar)}" selected>${esc(a.avatar)}</option>` : ""}</select></label>
     </div>
     <label class="field" style="margin-top:10px">Descripción<input class="input" name="description" value="${esc(a.description)}"></label>
     <label class="field" style="margin-top:10px">Prompt de sistema<textarea class="input" name="system_prompt" rows="5">${esc(a.system_prompt)}</textarea></label>
@@ -1347,12 +1352,18 @@
       <span style="flex:1"></span>${a.id && a.id !== "nexus" ? '<button class="btn danger" id="ag-del">BORRAR</button>' : ""}<button class="btn ghost" id="ag-cancel">CANCELAR</button><button class="btn primary" id="ag-save">GUARDAR</button></div>`;
     const v = (n) => $(`[name=${n}]`, ed);
     const list = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+    api("/api/avatares-animados").then((d) => {   // los avatares de la biblioteca (pestaña AVATARES)
+      const sel = v("avatar"); if (!sel) return;
+      sel.innerHTML = `<option value="">El suyo (automático)</option>` + d.avatares.filter((x) => x.origen !== "agente" || x.agente === a.id)
+        .map((x) => `<option value="${esc(x.id === "agente-" + a.id ? "" : x.id)}" ${x.id === a.avatar ? "selected" : ""}>${esc(x.nombre)}</option>`).join("");
+      sel.value = a.avatar || "";
+    }).catch(() => {});
     $("#ag-cancel").onclick = () => ed.classList.add("hidden");
     $("#ag-save").onclick = guard(async () => {
       await api("/api/agents", { method: "PUT", body: { id: v("id").value, name: v("name").value, description: v("description").value, system_prompt: v("system_prompt").value,
         model: v("model").value || "default", temperature: v("temperature").value === "" ? null : +v("temperature").value, max_tokens: v("max_tokens").value === "" ? null : +v("max_tokens").value,
         tools: $$("[name=tool]:checked", ed).map((c) => c.value), memory: v("memory").checked, enabled: v("enabled").checked,
-        keywords: list(v("keywords").value), specialty: v("specialty").value.trim(), can_delegate_to: list(v("can_delegate_to").value), color: v("color").value, icon: v("icon").value || "◆", sexo: v("sexo").value, voz: v("voz").value.trim(), voz_ritmo: parseFloat(v("voz_ritmo").value) || 0 } });
+        keywords: list(v("keywords").value), specialty: v("specialty").value.trim(), can_delegate_to: list(v("can_delegate_to").value), color: v("color").value, icon: v("icon").value || "◆", sexo: v("sexo").value, voz: v("voz").value.trim(), voz_ritmo: parseFloat(v("voz_ritmo").value) || 0, avatar: v("avatar").value, max_steps: a.max_steps || 0 } });
       toast("Agente guardado"); ed.classList.add("hidden"); loaders.agents();
     });
     $("#ag-del") && ($("#ag-del").onclick = guard(async () => { if (!confirm("¿Borrar agente?")) return; await api(`/api/agents/${a.id}`, { method: "DELETE" }); ed.classList.add("hidden"); loaders.agents(); }));
@@ -1855,6 +1866,7 @@
           <button data-av="geisha"><span class="e">🌑</span>Geisha del eclipse<br><small>3D animado</small></button>
           <button data-av="grafo"><span class="e">◉</span>Grafo neuronal<br><small>2D, muy ligero</small></button>
           <button data-av="glb"><span class="e">⬢</span>Modelo propio<br><small>GLB · GLTF · VRM</small></button>
+          <button data-av="muse"><span class="e">🎭</span>Avatar animado<br><small>el del agente que contesta</small></button>
         </div>
         <div class="row" style="margin-top:8px"><span class="muted mono" style="flex:1">${u.avatar_model ? esc(u.avatar_model.split("/").pop()) : "sin modelo propio"}</span>
           <button class="btn sm primary" id="av-lib">AVATARES 3D GRATIS</button><button class="btn sm" id="av-upload">SUBIR MODELO 3D</button><input type="file" id="av-file" accept=".glb,.gltf,.vrm" hidden></div>
@@ -1975,7 +1987,8 @@
   // utilidades para los modulos de la interfaz que viven en otros ficheros (js/kgadmin.js)
   window.NexusUI = { api, toast, esc, guard, ago, fmtB, saveFile, agents: () => S.agents, admin: () => !!S.token,
                      agentName: (id) => agentName(id), refreshGraph: () => { loadGraph().catch(() => {}); },
-                     loaders, go, md: (t) => md(t), token: () => S.token, view: () => S.view, loadStatus: () => loadStatus() };
+                     loaders, go, md: (t) => md(t), token: () => S.token, view: () => S.view, loadStatus: () => loadStatus(),
+                     reloadConfig: () => loadConfig() };
 
   /* ================================================================ selector de inicio: motor llama y CPU/GPU/NPU */
   const Accel = {

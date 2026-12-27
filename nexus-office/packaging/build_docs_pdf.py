@@ -21,13 +21,13 @@ from nexus import __version__ as VERSION  # noqa: E402
 BOOKS = {
     "Manual-de-usuario": ("Manual de usuario", "Oficina de IA local para pymes",
                           ["docs/ANDROID-KOTLIN.md", "docs/NOVEDADES-4.2.md", "docs/NOVEDADES-4.1.md", "docs/USUARIO.md", "docs/TURNOS.md", "docs/FREELLMAPI.md", "docs/HERRERO.md", "docs/INSTALADORES.md", "docs/MUNDO.md", "docs/TERMINAL.md",
-                           "docs/OFICINA.md", "docs/BOLSA.md", "docs/SERVICIO.md", "docs/UBUNTU.md", "docs/AVATAR.md", "docs/SALON.md",
+                           "docs/OFICINA.md", "docs/BOLSA.md", "docs/SERVICIO.md", "docs/UBUNTU.md", "docs/AVATAR.md", "docs/AVATARES-ANIMADOS.md", "docs/SALON.md",
                            "docs/ACELERADOR.md", "docs/MOTORES.md", "docs/GRAFOS.md", "docs/RAG.md", "docs/DISPOSITIVOS.md",
                            "docs/NOVEDADES-2.2.md"]),
     "Documentacion-tecnica": ("Documentación técnica", "Arquitectura, plataformas, administración y API",
                               ["docs/ARQUITECTURA.md", "docs/PLATAFORMAS.md", "docs/ACELERADOR.md", "docs/MOTORES.md", "docs/TURNOS.md", "docs/FREELLMAPI.md", "android-autonomo/README.md", "android-kotlin/README.md",
                                "docs/ADMINISTRADOR.md", "docs/SERVICIO.md", "docs/UBUNTU.md", "docs/API.md", "docs/NOVEDADES-4.2.md",
-                               "docs/NOVEDADES-4.1.md", "docs/HERRAMIENTAS.md", "docs/HERRERO.md", "docs/INSTALADORES.md", "docs/MUNDO.md", "docs/TERMINAL.md", "docs/BOLSA.md",
+                               "docs/NOVEDADES-4.1.md", "docs/HERRAMIENTAS.md", "docs/HERRERO.md", "docs/INSTALADORES.md", "docs/MUNDO.md", "docs/TERMINAL.md", "docs/BOLSA.md", "docs/AVATARES-ANIMADOS.md",
                                "docs/MEMORIA.md", "docs/GRAFOS.md", "docs/RAG.md", "docs/RED_COOPERATIVA.md", "docs/VPN.md",
                                "docs/ACCESO_REMOTO.md", "docs/DISPOSITIVOS.md"]),
 }

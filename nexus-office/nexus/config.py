@@ -146,6 +146,8 @@ DEFAULTS: dict[str, Any] = {
             "browser_path": ""},        # navegador concreto (vacio = el que se encuentre)
     # mesa de bolsa: SIEMPRE simulada (sin dinero ni ordenes reales); precios reales con conexion
     "avatares": {"sketchfab_token": ""},  # clave de API de Sketchfab para descargar (buscar no la necesita)
+    # avatares animados (formato Muse): formato de los clips generados, avatar de la IA en el chat y el tuyo
+    "avatares_animados": {"formato": "auto", "ia": "", "yo": ""},
     "bolsa": {"datos": "reales",            # reales (con conexion; sin ella, simulados) | simulados
               "refresco_s": 20,             # cada cuanto se piden cotizaciones reales
               "sec_agente": "",             # como se identifica ante SEC EDGAR (vacio = nombre generico)

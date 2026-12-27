@@ -1,5 +1,21 @@
 # Cambios
 
+## Agente IA 4.7.0 (en preparación): avatares animados por agente
+
+- **Sistema de avatares de «9000 tokens»** (formato Meta Muse): imagen fija y un clip en bucle por estado (waking,
+  idle, connecting, working, waiting_for_subagents, making_something, milestone_level_up) con sus respaldos. Nueva
+  pestaña **AVATARES**: crear desde una imagen (se anima en el equipo, sin IA), desde una petición (FreeLLMAPI o el
+  modelo de imagen local) o como personaje dibujado; importar paquetes Muse (.zip, carpetas de temas, clips con los
+  nombres de la comunidad) y exportarlos con manifiesto, README y SHA256SUMS; editor con cada estado, aspecto,
+  imagen, ojos y boca (parpadeo y labios) y clips propios.
+- **Un avatar por agente**: cada agente tiene el suyo automático (su personaje con la ropa de su color), que se puede
+  retocar o cambiar por cualquiera de la biblioteca (también desde su ficha).
+- **Despachos y sala de reuniones con la estética del avatar**: piel, pelo, peinado, ropa, gafas, barba… salen del
+  avatar de cada agente y, si el avatar es de imagen, el agente lleva esa cara. También tu personaje.
+- **Avatar animado en el chat** (*Ajustes > Avatar > Avatar animado*): el del agente que contesta, que cambia de clip
+  según piensa, usa herramientas o termina.
+- Clips en MP4 H.264 con ffmpeg y, sin él, en GIF; se generan la primera vez que se ven. Guía: `docs/AVATARES-ANIMADOS.md`.
+
 ## Agente IA 4.6.0: app Android en Kotlin con Termux (2026-12-26)
 
 - **Nueva APK `…-android-kotlin.apk` (beta, fase 1)**: Agente IA reescrito entero en Kotlin, sin Python en el móvil.
