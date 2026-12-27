@@ -225,6 +225,8 @@ class ServidorHttp(private val log: Log = Log("http")) {
             else Respuesta.json(jo("detail" to "Not Found"), 404)
         } catch (e: ErrorApi) {
             Respuesta.json(jo("detail" to e.message), e.codigo)
+        } catch (e: IllegalArgumentException) {
+            Respuesta.json(jo("detail" to (e.message ?: "datos no validos")), 400)
         } catch (e: Exception) {
             log.error("${pet.metodo} ${pet.ruta}: ${e.javaClass.simpleName}: ${e.message}")
             Respuesta.json(jo("detail" to (e.message ?: e.javaClass.simpleName)), 500)

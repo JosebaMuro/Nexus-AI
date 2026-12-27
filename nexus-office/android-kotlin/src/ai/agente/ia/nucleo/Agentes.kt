@@ -25,7 +25,7 @@ class Agentes(private val n: Nucleo) {
         val CAMPOS = jo("id" to "", "name" to "", "description" to "", "system_prompt" to "Eres un asistente util.", "model" to "default",
             "temperature" to null, "max_tokens" to null, "tools" to ja("*"), "memory" to true, "can_delegate_to" to JSONArray(),
             "keywords" to JSONArray(), "specialty" to "", "color" to "#00f0ff", "icon" to "◆", "enabled" to true, "sexo" to "", "voz" to "",
-            "voz_ritmo" to 0.0, "max_steps" to 0)
+            "voz_ritmo" to 0.0, "max_steps" to 0, "avatar" to "")
         private val MATH = Regex("^[\\d\\s.,+\\-*/^()%a-z_]*\\d[\\d\\s.,+\\-*/^()%a-z_]*$", RegexOption.IGNORE_CASE)
 
         /** Intenciones inequivocas que se resuelven sin esperar al modelo (via rapida de la edicion Python). */
@@ -97,6 +97,10 @@ class Agentes(private val n: Nucleo) {
     }
 
     // ------------------------------------------------------------ enrutado
+    fun puntosClave(a: JSONObject, texto: String) = puntos(a, texto)
+    fun defectos(): List<JSONObject> = (n.recursoJson("datos/agentes.json") as? JSONArray)?.objetos() ?: emptyList()
+    fun defecto(id: String) = defectos().firstOrNull { it.optString("id") == id }
+
     private fun puntos(a: JSONObject, texto: String): Double {
         val palabras = Texto.tokens(texto).toSet()
         val low = Texto.tokens(texto).joinToString(" ")
@@ -145,6 +149,8 @@ class Agentes(private val n: Nucleo) {
         if (hechos.isNotEmpty()) dinamico.add("Datos que has aprendido (\"Usuario\" es la persona con la que hablas, no tu):\n" + hechos.take(12).joinToString("\n") { "- $it" })
         info.optJSONArray("memories")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Recuerdos relevantes:\n" + m.joinToString("\n") { "- ${it.optString("content").take(300)}" }) }
         info.optJSONArray("lessons")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Lecciones aprendidas (evita repetir estos errores):\n" + m.joinToString("\n") { "- ${it.optString("content").take(250)}" }) }
+        info.optJSONArray("library")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("De la biblioteca de documentos (cita el documento y la pagina si lo usas):\n" +
+            m.joinToString("\n") { "- [${it.optString("title").take(60)}, p. ${it.optInt("page")}] ${it.optString("text").take(500)}" }) }
         info.optJSONArray("examples")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Ejemplos de respuestas que el usuario valoro:\n" + m.joinToString("\n---\n") { it.optString("content").take(600) }) }
         dinamico.add("Fecha y hora actuales: ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT).format(Date())}.")
         return (partes + dinamico).joinToString("\n\n")
@@ -165,6 +171,8 @@ class Agentes(private val n: Nucleo) {
         }
         val info = if (usaMemoria) n.aprendizaje.contexto(texto, aid, n.config.ent("memory.top_k", 6))
                    else jo("memories" to JSONArray(), "examples" to JSONArray(), "lessons" to JSONArray(), "facts" to JSONArray(), "profile" to JSONObject())
+        if (a.optBoolean("rag", true) && n.rag.estadisticas().optInt("chunks") > 0)
+            info.put("library", JSONArray(n.rag.buscar(texto, n.config.ent("rag.top_k", 3), aid).filter { it.optDouble("score") > 1.0 }))
         val todas = n.supervisor.para(listaTextos(a.opt("tools")))
         val hs = todas
         var nativas = hs.isNotEmpty() && n.llm.nativas(a.optString("model", "default"))
@@ -232,6 +240,7 @@ class Agentes(private val n: Nucleo) {
                 jo("memories" to (info.optJSONArray("memories")?.objetos()?.map { it.optLong("id") } ?: emptyList<Long>()), "tools" to registroHs).toString())
             if (usaMemoria) emitir(jo("type" to "graph_update"))
         }
+        if (profundidad == 0 && guardar) n.salon.registrarTarea(aid, texto, registroHs)
         emitir(jo("type" to "done", "message_id" to mid, "agent" to aid, "text" to texto2, "session_id" to sesion,
             "voz" to a.optString("voz"), "voz_ritmo" to a.optDouble("voz_ritmo", 0.0)))
         emitir(jo("type" to "state", "state" to "idle"))

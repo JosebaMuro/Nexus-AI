@@ -165,15 +165,15 @@ class Memoria(val db: Sql, private val diasDecaimiento: Double = 30.0) {
             ambito, clave, nombre, tipo, peso, t, t, categoria)
     }
 
-    fun relacionar(s: String, rel: String, o: String, ts: String, to: String, peso: Double = 1.0, categoria: String = ""): Boolean {
-        val a = entidad(s, ts, peso)
-        val b = entidad(o, to, peso, categoria)
+    fun relacionar(s: String, rel: String, o: String, ts: String, to: String, peso: Double = 1.0, categoria: String = "", ambito: String = ""): Boolean {
+        val a = entidad(s, ts, peso, if (ambito.isNotEmpty()) categoria else "", ambito)
+        val b = entidad(o, to, peso, categoria, ambito)
         val existe = db.uno("SELECT id FROM relations WHERE src=? AND dst=? AND rel=?", a, b, rel)
         if (existe != null) {
             db.ejecutar("UPDATE relations SET weight=weight+0.5, last_seen=? WHERE id=?", ahora(), existe.ent("id"))
             return false
         }
-        db.ejecutar("INSERT INTO relations(src, dst, rel, weight, last_seen, scope) VALUES(?,?,?,?,?, '')", a, b, rel, peso, ahora())
+        db.ejecutar("INSERT INTO relations(src, dst, rel, weight, last_seen, scope) VALUES(?,?,?,?,?,?)", a, b, rel, peso, ahora(), ambito)
         return true
     }
 

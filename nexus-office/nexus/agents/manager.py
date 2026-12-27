@@ -57,6 +57,7 @@ class AgentSpec:
     voz: str = ""    # voz propia al leer sus respuestas (nombre de una voz del equipo; "" = la del usuario)
     voz_ritmo: float = 0.0   # velocidad de su voz (0 = la general)
     max_steps: int = 0       # pasos de herramienta por respuesta (0 = llm.max_tool_steps)
+    avatar: str = ""         # avatar animado (formato Muse) elegido; "" = su avatar automatico (agente-<id>)
 
     @staticmethod
     def from_dict(d: dict) -> "AgentSpec":

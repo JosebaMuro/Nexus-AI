@@ -1,5 +1,39 @@
 # Cambios
 
+## Agente IA 4.7.0: avatares animados por agente y app Kotlin con RAG, medios, oficina y bolsa (2026-12-27)
+
+### App Android en Kotlin (fases 2 y 3)
+
+- **Biblioteca RAG completa** en Kotlin: ingesta de documentos, fragmentos, búsqueda híbrida, grafo de conocimiento y
+  rastreo web (también por lista de URLs).
+- **Imagen, música, vídeo y voz** sin Python: escenas e imagen procedural, análisis de imágenes, generador de vídeo y
+  voces del equipo.
+- **Oficina**: perfiles de pymes, salón con reuniones, despachos y grafos por agente.
+- **Bolsa**: mesa simulada con datos reales, laboratorio (señales, backtest, Montecarlo, optimizador de cartera, mesa
+  de analistas), agente autónomo, noticias y bróker (Alpaca en papel o manual).
+- **Terminal de bolsa**: recetas de datos (Nasdaq, Yahoo, TradingView, FRED, SEC EDGAR), opciones, riesgo y estrés,
+  valoración DCF, cribas, alertas, expedientes y verificación de cifras, con las mismas herramientas de los agentes.
+- **Avatares animados** también en la app Kotlin: los retratos y sus clips se dibujan en SVG animado (sin ffmpeg ni
+  Pillow), los avatares de imagen se animan sobre la propia imagen y los paquetes Muse se importan y exportan igual.
+- Queda para la 4.8.0 (fase 4): Mundo, Herrero, Terminal IA, instaladores, red cooperativa, VPN y escritorio remoto.
+
+### Avatares animados por agente
+
+
+- **Sistema de avatares de «9000 tokens»** (formato Meta Muse): imagen fija y un clip en bucle por estado (waking,
+  idle, connecting, working, waiting_for_subagents, making_something, milestone_level_up) con sus respaldos. Nueva
+  pestaña **AVATARES**: crear desde una imagen (se anima en el equipo, sin IA), desde una petición (FreeLLMAPI o el
+  modelo de imagen local) o como personaje dibujado; importar paquetes Muse (.zip, carpetas de temas, clips con los
+  nombres de la comunidad) y exportarlos con manifiesto, README y SHA256SUMS; editor con cada estado, aspecto,
+  imagen, ojos y boca (parpadeo y labios) y clips propios.
+- **Un avatar por agente**: cada agente tiene el suyo automático (su personaje con la ropa de su color), que se puede
+  retocar o cambiar por cualquiera de la biblioteca (también desde su ficha).
+- **Despachos y sala de reuniones con la estética del avatar**: piel, pelo, peinado, ropa, gafas, barba… salen del
+  avatar de cada agente y, si el avatar es de imagen, el agente lleva esa cara. También tu personaje.
+- **Avatar animado en el chat** (*Ajustes > Avatar > Avatar animado*): el del agente que contesta, que cambia de clip
+  según piensa, usa herramientas o termina.
+- Clips en MP4 H.264 con ffmpeg y, sin él, en GIF; se generan la primera vez que se ven. Guía: `docs/AVATARES-ANIMADOS.md`.
+
 ## Agente IA 4.6.0: app Android en Kotlin con Termux (2026-12-26)
 
 - **Nueva APK `…-android-kotlin.apk` (beta, fase 1)**: Agente IA reescrito entero en Kotlin, sin Python en el móvil.

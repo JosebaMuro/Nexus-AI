@@ -28,6 +28,14 @@ class Nucleo(val plataforma: Plataforma) {
     val termux: Termux
     val supervisor: Supervisor
     val agentes: Agentes
+    val rag: Rag
+    val embeddings: Embeddings
+    val grafo: GestorGrafo
+    val medios: Medios
+    val oficina: Oficina
+    val salon: Salon
+    val mesa: Mesa
+    val avatares by lazy { Avatares(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -38,6 +46,7 @@ class Nucleo(val plataforma: Plataforma) {
         Registro.fichero = File(plataforma.datos, "logs/agente-ia.log").also { it.parentFile?.mkdirs() }
         val defectos = recursoJson("datos/config.json") as? JSONObject ?: JSONObject()
         config = Config(File(plataforma.datos, "config.json"), defectos)
+        Paises.nucleo = this
         db = plataforma.abrirSql(File(plataforma.datos, "nexus.db"))
         memoria = Memoria(db, config.num("memory.decay_days", 30.0))
         aprendizaje = Aprendizaje(memoria)
@@ -49,7 +58,20 @@ class Nucleo(val plataforma: Plataforma) {
         supervisor = Supervisor(this)
         Incluidas.registrar(supervisor, this)
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
+        salon = Salon(this)
         agentes = Agentes(this)
+        rag = Rag(this)
+        embeddings = Embeddings(this)
+        grafo = GestorGrafo(this)
+        RutasConocimiento(this).herramientas(supervisor)
+        medios = Medios(this)
+        oficina = Oficina(this)
+        Thread({ oficina.asegurar() }, "oficina").apply { isDaemon = true }.start()
+        medios.herramientas(supervisor)
+        mesa = Mesa(this)
+        mesa.herramientas(supervisor)
+        Thread({ try { mesa.arrancar() } catch (e: Exception) { log.aviso("Bolsa: ${e.message}") } }, "bolsa").apply { isDaemon = true }.start()
+        config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         monitor.arrancar()
         log.info("Agente IA $VERSION (edicion $EDICION) listo en ${plataforma.datos}")
     }
