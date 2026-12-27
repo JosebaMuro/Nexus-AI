@@ -97,6 +97,10 @@ class Agentes(private val n: Nucleo) {
     }
 
     // ------------------------------------------------------------ enrutado
+    fun puntosClave(a: JSONObject, texto: String) = puntos(a, texto)
+    fun defectos(): List<JSONObject> = (n.recursoJson("datos/agentes.json") as? JSONArray)?.objetos() ?: emptyList()
+    fun defecto(id: String) = defectos().firstOrNull { it.optString("id") == id }
+
     private fun puntos(a: JSONObject, texto: String): Double {
         val palabras = Texto.tokens(texto).toSet()
         val low = Texto.tokens(texto).joinToString(" ")
@@ -236,6 +240,7 @@ class Agentes(private val n: Nucleo) {
                 jo("memories" to (info.optJSONArray("memories")?.objetos()?.map { it.optLong("id") } ?: emptyList<Long>()), "tools" to registroHs).toString())
             if (usaMemoria) emitir(jo("type" to "graph_update"))
         }
+        if (profundidad == 0 && guardar) n.salon.registrarTarea(aid, texto, registroHs)
         emitir(jo("type" to "done", "message_id" to mid, "agent" to aid, "text" to texto2, "session_id" to sesion,
             "voz" to a.optString("voz"), "voz_ritmo" to a.optDouble("voz_ritmo", 0.0)))
         emitir(jo("type" to "state", "state" to "idle"))

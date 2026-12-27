@@ -133,7 +133,13 @@ class Api(private val n: Nucleo) {
         s.get("/api/sessions/{sid}") { p -> n.memoria.historial(p.p("sid"), 200) }
         s.delete("/api/sessions/{sid}") { p -> n.memoria.borrarSesion(p.p("sid")); jo("ok" to true) }
         s.post("/api/feedback") { p ->
-            n.aprendizaje.retroalimentacion(p.json().optLong("message_id"), p.json().optInt("score"), p.texto("comment"))
+            val mid = p.json().optLong("message_id"); val sc = p.json().optInt("score")
+            val r = n.aprendizaje.retroalimentacion(mid, sc, p.texto("comment"))
+            n.db.uno("SELECT * FROM messages WHERE id=?", mid)?.let { m ->
+                val q = n.db.uno("SELECT content FROM messages WHERE session_id=? AND id<? AND role='user' ORDER BY id DESC LIMIT 1", m.txt("session_id"), mid)
+                n.salon.alOpinar(m.txt("agent"), q?.txt("content") ?: "", sc)
+            }
+            r
         }
         s.post("/api/chat") { p ->
             val sid = n.memoria.asegurarSesion(p.campo("session_id")?.toString(), p.texto("text").take(50))
@@ -199,6 +205,9 @@ class Api(private val n: Nucleo) {
         }
         RutasConocimiento(n).registrar(s)
         n.medios.registrar(s)
+        n.oficina.registrar(s)
+        n.salon.registrar(s)
+        n.mesa.registrar(s)
     }
 
     // ------------------------------------------------------------ agentes
@@ -345,7 +354,6 @@ class Api(private val n: Nucleo) {
         s.post("/api/dispositivos/estado") { p -> estadoAvatar = jo("estado" to p.texto("estado", "idle"), "nivel" to p.campo("nivel"), "t" to ahora()); estadoAvatar }
         s.get("/api/dispositivos/estado") { _ -> estadoAvatar }
         s.get("/api/downloads") { _ -> jo("folder" to File(n.plataforma.datos, "descargas").path, "host" to "android-arm64", "host_label" to "Android", "files" to JSONArray()) }
-        s.get("/api/office/profiles") { _ -> JSONArray() }
         s.get("/api/hw/perfiles") { _ -> jo("perfiles" to JSONArray(), "activo" to "auto", "gpu" to "", "gpus" to JSONArray(),
             "modelos" to JSONArray(n.modelos.lista().filter { it.optString("kind") == "llm" }.map { jo("id" to it.optString("id"), "name" to it.optString("name"), "size_gb" to redondeo(it.optDouble("size", 0.0) / 1073741824, 1)) }),
             "modelo_activo" to n.config.texto("llm.default_model"), "llm" to JSONObject(), "campos" to JSONArray()) }
@@ -390,7 +398,7 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("lounge" to 3, "bolsa" to 3, "herrero" to 4, "mundo" to 4, "terminal" to 4,
+        val PENDIENTE = jo("herrero" to 4, "mundo" to 4, "terminal" to 4,
             "devices" to 4, "net" to 4, "instaladores" to 4)
     }
 }

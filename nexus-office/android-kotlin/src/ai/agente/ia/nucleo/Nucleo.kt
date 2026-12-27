@@ -32,6 +32,9 @@ class Nucleo(val plataforma: Plataforma) {
     val embeddings: Embeddings
     val grafo: GestorGrafo
     val medios: Medios
+    val oficina: Oficina
+    val salon: Salon
+    val mesa: Mesa
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -53,13 +56,19 @@ class Nucleo(val plataforma: Plataforma) {
         supervisor = Supervisor(this)
         Incluidas.registrar(supervisor, this)
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
+        salon = Salon(this)
         agentes = Agentes(this)
         rag = Rag(this)
         embeddings = Embeddings(this)
         grafo = GestorGrafo(this)
         RutasConocimiento(this).herramientas(supervisor)
         medios = Medios(this)
+        oficina = Oficina(this)
+        Thread({ oficina.asegurar() }, "oficina").apply { isDaemon = true }.start()
         medios.herramientas(supervisor)
+        mesa = Mesa(this)
+        mesa.herramientas(supervisor)
+        Thread({ try { mesa.arrancar() } catch (e: Exception) { log.aviso("Bolsa: ${e.message}") } }, "bolsa").apply { isDaemon = true }.start()
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         monitor.arrancar()
         log.info("Agente IA $VERSION (edicion $EDICION) listo en ${plataforma.datos}")
