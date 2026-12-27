@@ -3,6 +3,7 @@ package ai.agente.ia.nucleo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.max
 
 /*
  * Mesa de bolsa completa: mesa simulada, laboratorio, agente autonomo, noticias y broker, con sus rutas /api/bolsa/...
@@ -18,6 +19,12 @@ class Mesa(val n: Nucleo) {
     val agente: AgenteBolsa by lazy { AgenteBolsa(n, bolsa) }
     val noticias by lazy { NoticiasBolsa(dir) }
     val broker by lazy { Broker(n, dir) }
+    val mercados by lazy { Mercados(n) }
+    val terminal by lazy { TerminalBolsa(n, mercados) }
+    val seguimiento by lazy { Seguimiento(n, mercados) }
+    val informes by lazy { InformesSec(n) }
+    private val herrBolsa = setOf("mercado_consulta", "mercado_panel", "bolsa_verificar", "bolsa_opciones", "bolsa_riesgo", "bolsa_valoracion",
+        "bolsa_criba", "bolsa_alerta", "bolsa_expediente", "bolsa_informe_oficial", "bolsa_validar", "bolsa_senales", "bolsa_backtest")
 
     /** Arranca el agente autonomo si esta activado (por defecto no, para no gastar datos sin pedirlo). */
     fun arrancar() {
@@ -149,6 +156,21 @@ class Mesa(val n: Nucleo) {
         s.get("/api/bolsa/broker/ordenes") { p -> admin(p); broker.ordenes(p.query["sincronizar"] == "true") }
         s.post("/api/bolsa/broker/orden") { p -> admin(p); val d = p.json(); broker.enviar(d.optJSONObject("orden") ?: d, d.optString("confirmacion"), "administrador") }
         s.delete("/api/bolsa/broker/orden/{bid}") { p -> admin(p); broker.cancelar(p.p("bid")) }
+
+        // terminal de bolsa
+        s.get("/api/mercados/recetas") { _ -> jo("recetas" to JSONArray(mercados.RECETAS.map { (k, v) -> jo("receta" to k, "para" to v.first, "parametros" to JSONArray(v.second)) }),
+            "cribas" to JSONObject(Analisis.CRIBAS.mapValues { it.value[0] }), "estrategias" to JSONObject(Analisis.ESTRATEGIAS.mapValues { it.value.first }),
+            "escenarios" to JSONObject(Analisis.ESCENARIOS.mapValues { it.value.first })) }
+        s.post("/api/mercados/herramienta/{nombre}") { p ->
+            val nombre = p.p("nombre"); if (nombre !in herrBolsa) falla(404, "herramienta no disponible aquí")
+            val args = try { p.json() } catch (_: Exception) { JSONObject() }
+            val ctx = Contexto(n, "interfaz", p.query["sesion"] ?: "bolsa", {})
+            val r = n.supervisor.ejecutar(nombre, args, ctx)
+            if (r is JSONObject && r.has("error") && r.length() == 1) falla(400, r.optString("error"))
+            r
+        }
+        s.get("/api/mercados/escritorio") { p -> jo("paneles" to if (p.query["datos"] == "false") terminal.escritorio() else terminal.escritorioDatos(p.query["sesion"] ?: "bolsa")) }
+        s.post("/api/mercados/escritorio") { p -> admin(p); jo("paneles" to terminal.escritorioGuardar(p.json().optJSONArray("paneles") ?: JSONArray())) }
     }
 
     fun herramientas(sup: Supervisor) {
@@ -191,5 +213,128 @@ class Mesa(val n: Nucleo) {
             Lab.informeMesa(s0, se.getJSONArray("puntos"), a, null, noticias.titulares(s0, nombreValor(s0))) })
         sup.registrar(Herramienta("bolsa_noticias", "Titulares recientes de un valor con su sentimiento", props("simbolo" to sym, req = listOf("simbolo")), "low", Ambito.RED) { a, _ ->
             val s0 = a.getString("simbolo"); noticias.noticias(s0, nombreValor(s0)) })
+
+        // terminal de bolsa: datos por recetas, opciones, riesgo, valoracion, cribas, alertas y expedientes
+        val syms = JSONObject().put("type", "array").put("items", jo("type" to "string")).put("description", "símbolos")
+        val sym1 = tipo("string", "símbolo (AAPL, SAN.MC, ^IBEX, BTC-USD)")
+        fun seriesDe(v: Any?, rango: String): List<JSONObject> = Mercados.lista(v).take(12).map { s0 ->
+            try { val d = bolsa.serie(s0, rango); jo("simbolo" to d.getString("simbolo"), "puntos" to d.getJSONArray("puntos"), "real" to d.optBoolean("real")) }
+            catch (_: IllegalArgumentException) { jo("simbolo" to s0, "puntos" to JSONArray(mercados.velas(s0, rango)), "real" to true) } }
+        fun datosReales(se: List<JSONObject>): JSONObject { val sim = se.filter { !it.optBoolean("real") }.map { it.getString("simbolo") }
+            return jo("datos" to if (sim.isNotEmpty()) "simulados (sin conexión)" else "reales").also { if (sim.isNotEmpty()) it.put("simulados", JSONArray(sim)) } }
+        fun mezclar(a: JSONObject, b: JSONObject): JSONObject { for (k in b.keys()) a.put(k, b.get(k)); return a }
+
+        sup.registrar(Herramienta("mercado_consulta", "Datos de mercado al día por receta: buscar, cotizacion, velas, indicadores, metricas, perfil, noticias, opciones, resultados, " +
+            "historial_bpa, estimaciones, financieros, dividendos, internos, instituciones, cortos, criba, sectores, movimientos, cripto, macro, calendario, salidas_bolsa. Con receta «lista» explica cada una. Cada respuesta lleva su fuente y hora",
+            props("receta" to tipo("string"), "simbolo" to sym1, "simbolos" to syms, "rango" to tipo("string", "1d, 5d, 1mo, 6mo, 1y, 5y"), "mercado" to tipo("string", "país o mercado de la criba y los sectores (US, ES, DE...)"),
+                "filtros" to tipo("string", "criba: «per < 15, roe_pct > 20»"), "fecha" to tipo("string"), "pais" to tipo("string"), "texto" to tipo("string"), "limite" to tipo("integer"),
+                "parametros" to jo("type" to "object"), req = listOf("receta")), "low", Ambito.RED) { a, ctx ->
+            val nombre = a.optString("receta").trim().lowercase()
+            if (nombre in setOf("", "lista", "recetas", "ayuda")) return@Herramienta jo("recetas" to JSONArray(mercados.RECETAS.map { (k, v) -> jo("receta" to k, "para" to v.first, "parametros" to JSONArray(v.second)) }))
+            val params = a.optJSONObject("parametros")?.let { JSONObject(it.toString()) } ?: JSONObject()
+            for (k in listOf("simbolo", "simbolos", "rango", "mercado", "filtros", "fecha", "pais", "texto", "limite", "vencimiento")) if (a.has(k) && !a.isNull(k) && a.get(k).toString().isNotEmpty() && !params.has(k)) params.put(k, a.get(k))
+            val marco = mercados.receta(nombre, params); terminal.recordar(ctx.sesion, listOf(marco))
+            val f = marco.getJSONArray("filas"); if (f.length() > 60) { marco.put("filas_totales", f.length()); marco.put("filas", JSONArray(f.objetos().take(60))) }
+            marco })
+        sup.registrar(Herramienta("mercado_panel", "Responde a una pregunta de bolsa en lenguaje corriente eligiendo y ejecutando las recetas de datos que hagan falta (cotización, noticias, opciones, criba, macro...)",
+            props("pregunta" to tipo("string"), req = listOf("pregunta")), "low", Ambito.RED) { a, ctx ->
+            val p = terminal.panel(a.getString("pregunta"), ctx.sesion)
+            for (m in p.getJSONArray("marcos").objetos()) { val f = m.getJSONArray("filas"); if (f.length() > 25) { m.put("filas_totales", f.length()); m.put("filas", JSONArray(f.objetos().take(25))) } }
+            p })
+        sup.registrar(Herramienta("bolsa_verificar", "Comprueba que las cifras de un texto salen de los datos de mercado consultados en esta conversación. Úsala antes de dar una respuesta con precios o ratios",
+            props("texto" to tipo("string"), req = listOf("texto")), "low", Ambito.INTERNO) { a, ctx -> terminal.verificar(a.getString("texto"), ctx.sesion, a.opt("datos")) })
+        sup.registrar(Herramienta("bolsa_opciones", "Estrategia con opciones: coste, beneficio y pérdida máximos, puntos de equilibrio, griegas y probabilidad de beneficio. Plantillas: " +
+            Analisis.ESTRATEGIAS.keys.joinToString() + "; o patas a medida",
+            props("simbolo" to sym1, "estrategia" to tipo("string"), "vencimiento" to tipo("string"), "patas" to jo("type" to "array", "items" to jo("type" to "object"), "description" to "[{tipo: call|put|accion, lado: compra|venta, strike, prima, cantidad}]"),
+                "subyacente" to tipo("number"), "dias" to tipo("number"), "volatilidad_pct" to tipo("number"), "multiplicador" to tipo("integer", def = 100)), "low", Ambito.RED) { a, _ ->
+            val sym = a.optString("simbolo").trim().uppercase()
+            var sub = a.optDouble("subyacente", Double.NaN).takeIf { !it.isNaN() && it > 0 }; var dias = a.optDouble("dias", Double.NaN).takeIf { !it.isNaN() && it > 0 }
+            var vol = a.optDouble("volatilidad_pct", Double.NaN).takeIf { !it.isNaN() && it > 0 }; var cadena: List<JSONObject>? = null
+            val patas0 = a.optJSONArray("patas")
+            if (sym.isNotEmpty() && (sub == null || patas0 == null)) try {
+                val c = mercados.opciones(sym, a.optString("vencimiento"), 40)
+                sub = sub ?: numero(c.opt("subyacente")); dias = dias ?: numero(c.opt("dias")); cadena = c.getJSONArray("filas").objetos()
+                val vis = cadena.flatMap { f -> listOf("call", "put").mapNotNull { numero(f.getJSONObject(it).opt("vi_pct")) } }.sorted()
+                if (vis.isNotEmpty() && vol == null) vol = vis[vis.size / 2]
+            } catch (e: Exception) { if (sub == null) return@Herramienta jo("error" to "No hay cadena de opciones de $sym (${e.message}). Da el precio del subyacente y las patas.") }
+            if (sub == null) return@Herramienta jo("error" to "Hace falta el símbolo o el precio del subyacente", "estrategias" to JSONObject(Analisis.ESTRATEGIAS.mapValues { it.value.first }))
+            val d = dias ?: 30.0; val v = (vol ?: 25.0) / 100
+            val patas = if (patas0 != null && patas0.length() > 0) patas0 else Analisis.patasDe(a.optString("estrategia", "call_comprada").ifEmpty { "call_comprada" }, sub, d, v, cadena = cadena)
+            Analisis.estrategiaOpciones(patas, sub, a.optInt("multiplicador", 100), d, v).put("simbolo", sym).put("subyacente", sub).put("dias", d).put("volatilidad_pct", redondeo(v * 100, 2))
+                .put("primas", if (cadena != null) "de mercado (Nasdaq)" else "teóricas (Black-Scholes)") })
+        sup.registrar(Herramienta("bolsa_riesgo", "Riesgo: modo «cartera» (VaR, CVaR, volatilidad, caída máxima, beta y correlaciones de varios valores), «estres» (qué pasaría en 2008, 2020, 2022...) " +
+            "o «posicion» (cuántas acciones comprar para arriesgar un % del capital entre la entrada y el stop, con Kelly)",
+            props("modo" to tipo("string", "cartera | estres | posicion", "cartera"), "simbolos" to syms, "pesos" to jo("type" to "object"), "capital" to tipo("number"),
+                "confianza" to tipo("number", def = 0.95), "horizonte" to tipo("integer", def = 1), "referencia" to tipo("string", def = "^GSPC"), "rango" to tipo("string", def = "1y"),
+                "posiciones" to jo("type" to "array", "items" to jo("type" to "object"), "description" to "estres: [{simbolo, valor, clase, beta}]"), "cartera" to tipo("string"),
+                "escenarios" to jo("type" to "array", "items" to jo("type" to "string")), "riesgo_pct" to tipo("number"), "entrada" to tipo("number"), "stop" to tipo("number"),
+                "objetivo" to tipo("number"), "prob_acierto" to tipo("number"), "max_peso_pct" to tipo("number")), "low", Ambito.RED) { a, _ ->
+            fun d(k: String, def: Double) = a.optDouble(k, def).let { if (it.isNaN() || it == 0.0) def else it }
+            when (a.optString("modo", "cartera")) {
+                "posicion" -> Analisis.tamanoPosicion(d("capital", 10000.0), d("riesgo_pct", 1.0), a.getDouble("entrada"), a.getDouble("stop"),
+                    a.optDouble("objetivo", Double.NaN).takeIf { !it.isNaN() }, a.optDouble("prob_acierto", Double.NaN).takeIf { !it.isNaN() }, d("max_peso_pct", 100.0))
+                "estres" -> {
+                    var pos = a.optJSONArray("posiciones")?.objetos() ?: emptyList()
+                    if (pos.isEmpty()) { pos = bolsa.resumen(cid(a.opt("cartera"))).getJSONArray("posiciones").objetos().map { p ->
+                        jo("simbolo" to p.optString("simbolo"), "valor" to p.optDouble("valor_eur", 0.0), "clase" to if ("-USD" in p.optString("simbolo") || "-EUR" in p.optString("simbolo")) "cripto" else "renta_variable") }
+                        if (pos.isEmpty()) return@Herramienta jo("error" to "La cartera no tiene posiciones; pasa «posiciones» con su valor") }
+                    Analisis.estres(pos, a.optJSONArray("escenarios")?.textos())
+                }
+                else -> { val rango = a.optString("rango", "1y").ifEmpty { "1y" }; val se = seriesDe(a.opt("simbolos"), rango)
+                    val ref = try { seriesDe(a.optString("referencia", "^GSPC").ifEmpty { "^GSPC" }, rango)[0].getJSONArray("puntos") } catch (_: Exception) { null }
+                    mezclar(Analisis.riesgo(se, a.optJSONObject("pesos"), d("capital", 10000.0), d("confianza", 0.95), a.optInt("horizonte", 1).coerceAtLeast(1), ref), datosReales(se)) }
+            } })
+        sup.registrar(Herramienta("bolsa_valoracion", "Valoración por descuento de flujos de caja: «dcf» da el valor por acción con tus supuestos; «dcf_inverso» dice qué crecimiento descuenta ya el precio",
+            props("modo" to tipo("string", "dcf | dcf_inverso", "dcf"), "flujo_caja" to tipo("number", "flujo de caja libre del último año"), "crecimiento_pct" to tipo("number"),
+                "descuento_pct" to tipo("number", def = 9), "terminal_pct" to tipo("number", def = 2), "anios" to tipo("integer", def = 10), "deuda_neta" to tipo("number"),
+                "acciones" to tipo("number"), "precio" to tipo("number"), req = listOf("flujo_caja")), "low", Ambito.INTERNO) { a, _ ->
+            fun d(k: String, def: Double) = a.optDouble(k, def).let { if (it.isNaN() || it == 0.0) def else it }
+            if (a.optString("modo") == "dcf_inverso") Analisis.dcfInverso(a.getDouble("precio"), a.getDouble("acciones"), a.getDouble("flujo_caja"), d("descuento_pct", 9.0), d("terminal_pct", 2.0), a.optInt("anios", 10).let { if (it == 0) 10 else it }, d("deuda_neta", 0.0))
+            else Analisis.dcf(a.getDouble("flujo_caja"), d("crecimiento_pct", 5.0), d("descuento_pct", 9.0), d("terminal_pct", 2.0), a.optInt("anios", 10).let { if (it == 0) 10 else it }, d("deuda_neta", 0.0), d("acciones", 0.0)) })
+        sup.registrar(Herramienta("bolsa_criba", "Busca valores con las cribas de inversores conocidos (" + Analisis.CRIBAS.keys.joinToString() + ") o con filtros y una fórmula propios. Sin argumentos lista las cribas y los campos",
+            props("criba" to tipo("string"), "mercado" to tipo("string", def = "US"), "filtros" to tipo("string"), "formula" to tipo("string", "orden: «roe_pct / per»"),
+                "descendente" to tipo("boolean"), "limite" to tipo("integer", def = 20)), "low", Ambito.RED) { a, ctx ->
+            val nombre = a.optString("criba").trim().lowercase()
+            if (nombre.isEmpty() && a.optString("filtros").isEmpty() && a.optString("formula").isEmpty()) return@Herramienta jo("cribas" to JSONObject(Analisis.CRIBAS.mapValues { it.value[0] }),
+                "campos" to JSONArray(Mercados.TV_NOMBRES.values.toSortedSet().toList()), "nota" to "Elige una criba o da filtros («per < 15, roe_pct > 20») y, si quieres, una fórmula para ordenar")
+            var filtros = a.optString("filtros"); var formula = a.optString("formula"); var desc = true; var titulo = "Criba a medida"
+            if (nombre.isNotEmpty()) { val c = Analisis.CRIBAS[nombre] ?: throw IllegalArgumentException("criba desconocida; disponibles: ${Analisis.CRIBAS.keys.joinToString()}")
+                filtros = filtros.ifEmpty { c[1] }; formula = formula.ifEmpty { c[2] }; desc = c[3] == "true"; titulo = c[0] }
+            val f = Mercados.leerFiltros(filtros); val lim = a.optInt("limite", 20).let { if (it <= 0) 20 else it }
+            var filas = mercados.cribar(a.optString("mercado", "america").ifEmpty { "america" }, f, "capitalizacion", true, if (formula.isNotEmpty()) max(lim * 6, 120) else lim)
+            if (formula.isNotEmpty()) filas = Analisis.puntuar(filas, formula, if (a.has("descendente")) a.getBoolean("descendente") else desc, lim)
+            val corto = listOf("simbolo", "nombre", "precio", "cambio_pct", "capitalizacion", "per", "roe_pct", "rentabilidad_dividendo_pct", "precio_valor_contable", "sector", "puntuacion")
+            val marco = jo("receta" to "criba", "titulo" to titulo, "filtros" to f, "formula" to formula, "filas" to JSONArray(filas.map { x -> JSONObject(corto.filter { x.has(it) && !x.isNull(it) }.associateWith { x.get(it) }) }),
+                "fuente" to "TradingView", "aviso" to Analisis.AVISO)
+            terminal.recordar(ctx.sesion, listOf(marco)); marco })
+        sup.registrar(Herramienta("bolsa_alerta", "Alertas de bolsa con una o varias condiciones (precio, cambio_pct, volumen, rsi, sma20, sma50, sma200, distancia_maximo_pct): crear, listar, borrar o revisar ahora",
+            props("accion" to tipo("string", "crear | listar | borrar | revisar", "listar"), "simbolo" to sym1, "condiciones" to tipo("string", "«precio > 200, rsi < 30»"),
+                "todas" to tipo("boolean", def = true), "nota" to tipo("string"), "repetir_h" to tipo("number", def = 24), "id" to tipo("integer")), "low", Ambito.RED) { a, _ ->
+            when (a.optString("accion", "listar")) {
+                "crear" -> jo("alerta" to seguimiento.alertaGuardar(a.optString("simbolo"), a.opt("condiciones"), a.optString("nota"), a.optBoolean("todas", true), a.optDouble("repetir_h", 24.0)),
+                    "nota" to "Se revisa con la acción «revisar» y queda guardada en el móvil")
+                "borrar" -> jo("borrada" to seguimiento.alertaBorrar(a.optInt("id")))
+                "revisar" -> jo("saltan" to JSONArray(seguimiento.evaluar()))
+                else -> jo("alertas" to seguimiento.alertas(), "campos" to JSONArray(listOf("precio", "cambio_pct", "volumen", "rsi", "sma20", "sma50", "sma200", "distancia_maximo_pct")))
+            } })
+        sup.registrar(Herramienta("bolsa_expediente", "Expediente de un valor: tesis de inversión, supuestos, evidencias con su fuente, riesgos y revisiones. Acciones: leer, guardar (añade lo que se pase) y listar",
+            props("accion" to tipo("string", "leer | guardar | listar", "leer"), "simbolo" to sym1, "tesis" to tipo("string"), "supuesto" to tipo("string"), "evidencia" to tipo("string"),
+                "fuente" to tipo("string"), "url" to tipo("string"), "a_favor" to tipo("boolean"), "riesgo" to tipo("string"), "revision" to tipo("string")), "low", Ambito.INTERNO) { a, _ ->
+            val acc = a.optString("accion", "leer"); val sym = a.optString("simbolo")
+            if (acc == "listar" || sym.isEmpty()) return@Herramienta jo("expedientes" to seguimiento.expedientes())
+            if (acc == "guardar") { var ev: Any? = a.opt("evidencia")
+                if (ev is String && ev.isNotEmpty() && a.optString("fuente").isNotEmpty()) ev = jo("texto" to ev, "fuente" to a.getString("fuente"), "url" to a.optString("url"), "a_favor" to a.optBoolean("a_favor", true))
+                return@Herramienta seguimiento.expedienteGuardar(sym, a.optString("tesis").ifEmpty { null }, a.optString("supuesto").ifEmpty { null }, ev, a.optString("riesgo").ifEmpty { null }, a.optString("revision").ifEmpty { null }) }
+            seguimiento.expediente(sym) })
+        sup.registrar(Herramienta("bolsa_validar", "Valida una estrategia por tramos sucesivos del histórico (walk-forward) para ver si aguanta fuera del periodo en que se eligió",
+            props("simbolos" to syms, "estrategia" to tipo("string"), "tramos" to tipo("integer", def = 4), "rango" to tipo("string", def = "5y"), req = listOf("simbolos")), "low", Ambito.RED) { a, _ ->
+            val se = seriesDe(a.opt("simbolos"), a.optString("rango", "5y").ifEmpty { "5y" })
+            val params = JSONObject(); for (k in listOf("estrategia", "capital", "comision_pct")) if (a.has(k) && !a.isNull(k)) params.put(k, a.get(k))
+            mezclar(Analisis.validarPorTramos(se, params, a.optInt("tramos", 4).let { if (it == 0) 4 else it }), datosReales(se)) })
+        sup.registrar(Herramienta("bolsa_informe_oficial", "Informes oficiales de empresas que presentan en Estados Unidos (SEC EDGAR): «lista» de presentaciones, «leer» un 10-K o 10-Q, «texto» de un apartado, «cifras» contables por ejercicio y «verificar» citas",
+            props("accion" to tipo("string", "lista | leer | texto | cifras | verificar", "lista"), "simbolo" to sym1, "tipo" to tipo("string", def = "10-K"), "indice" to tipo("integer", def = 0),
+                "apartado" to tipo("string", "negocio | riesgos | analisis_direccion | riesgo_mercado | litigios | completo"), "desde" to tipo("integer"), "largo" to tipo("integer"),
+                "comparar" to tipo("boolean"), "trimestral" to tipo("boolean"), "citas" to jo("type" to "array", "items" to jo("type" to "string")), "limite" to tipo("integer"), req = listOf("simbolo")), "low", Ambito.RED) { a, _ ->
+            informes.ejecutar(a) })
     }
 }

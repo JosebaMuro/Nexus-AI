@@ -85,6 +85,9 @@ def main(destino: str) -> None:
                           ("recomendados.json", recomendados()), ("estilos.json", estilos()), ("oficina.json", oficina())):
         (d / nombre).write_text(json.dumps(datos, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         print(f"  datos/{nombre}")
+    import shutil
+    shutil.copyfile(RAIZ / "nexus" / "mundo" / "paises.json", d / "paises.json")   # contornos de Natural Earth
+    print("  datos/paises.json")
 
 
 if __name__ == "__main__":

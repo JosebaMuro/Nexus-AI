@@ -45,6 +45,7 @@ class Nucleo(val plataforma: Plataforma) {
         Registro.fichero = File(plataforma.datos, "logs/agente-ia.log").also { it.parentFile?.mkdirs() }
         val defectos = recursoJson("datos/config.json") as? JSONObject ?: JSONObject()
         config = Config(File(plataforma.datos, "config.json"), defectos)
+        Paises.nucleo = this
         db = plataforma.abrirSql(File(plataforma.datos, "nexus.db"))
         memoria = Memoria(db, config.num("memory.decay_days", 30.0))
         aprendizaje = Aprendizaje(memoria)
