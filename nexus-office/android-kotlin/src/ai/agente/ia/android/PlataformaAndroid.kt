@@ -1,5 +1,6 @@
 package ai.agente.ia.android
 
+import ai.agente.ia.nucleo.Lienzo
 import ai.agente.ia.nucleo.Plataforma
 import ai.agente.ia.nucleo.Sql
 import ai.agente.ia.nucleo.Ubicacion
@@ -102,6 +103,17 @@ class PlataformaAndroid(private val ctx: Context) : Plataforma {
     } catch (_: Exception) { emptyList() }
 
     override fun notificar(titulo: String, texto: String) = ServicioNucleo.avisar(ctx, titulo, texto)
+
+    override fun decodificarImagen(datos: ByteArray): Lienzo? = try {
+        android.graphics.BitmapFactory.decodeByteArray(datos, 0, datos.size)?.let { b ->
+            Lienzo(b.width, b.height).also { l -> b.getPixels(l.px, 0, b.width, 0, 0, b.width, b.height); for (i in l.px.indices) l.px[i] = l.px[i] and 0xFFFFFF; b.recycle() }
+        }
+    } catch (_: Throwable) { null }
+
+    override fun jpeg(img: Lienzo, calidad: Int): ByteArray? = try {
+        val b = android.graphics.Bitmap.createBitmap(IntArray(img.px.size) { img.px[it] or (0xFF shl 24) }, img.w, img.h, android.graphics.Bitmap.Config.ARGB_8888)
+        val out = java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, calidad, out); b.recycle(); out.toByteArray()
+    } catch (_: Throwable) { null }
 
     private fun leerProps(): Map<String, String> = try {
         val p = ProcessBuilder("/system/bin/getprop").redirectErrorStream(true).start()

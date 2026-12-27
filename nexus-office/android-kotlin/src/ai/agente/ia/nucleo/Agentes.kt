@@ -145,6 +145,8 @@ class Agentes(private val n: Nucleo) {
         if (hechos.isNotEmpty()) dinamico.add("Datos que has aprendido (\"Usuario\" es la persona con la que hablas, no tu):\n" + hechos.take(12).joinToString("\n") { "- $it" })
         info.optJSONArray("memories")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Recuerdos relevantes:\n" + m.joinToString("\n") { "- ${it.optString("content").take(300)}" }) }
         info.optJSONArray("lessons")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Lecciones aprendidas (evita repetir estos errores):\n" + m.joinToString("\n") { "- ${it.optString("content").take(250)}" }) }
+        info.optJSONArray("library")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("De la biblioteca de documentos (cita el documento y la pagina si lo usas):\n" +
+            m.joinToString("\n") { "- [${it.optString("title").take(60)}, p. ${it.optInt("page")}] ${it.optString("text").take(500)}" }) }
         info.optJSONArray("examples")?.objetos()?.takeIf { it.isNotEmpty() }?.let { m -> dinamico.add("Ejemplos de respuestas que el usuario valoro:\n" + m.joinToString("\n---\n") { it.optString("content").take(600) }) }
         dinamico.add("Fecha y hora actuales: ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT).format(Date())}.")
         return (partes + dinamico).joinToString("\n\n")
@@ -165,6 +167,8 @@ class Agentes(private val n: Nucleo) {
         }
         val info = if (usaMemoria) n.aprendizaje.contexto(texto, aid, n.config.ent("memory.top_k", 6))
                    else jo("memories" to JSONArray(), "examples" to JSONArray(), "lessons" to JSONArray(), "facts" to JSONArray(), "profile" to JSONObject())
+        if (a.optBoolean("rag", true) && n.rag.estadisticas().optInt("chunks") > 0)
+            info.put("library", JSONArray(n.rag.buscar(texto, n.config.ent("rag.top_k", 3), aid).filter { it.optDouble("score") > 1.0 }))
         val todas = n.supervisor.para(listaTextos(a.opt("tools")))
         val hs = todas
         var nativas = hs.isNotEmpty() && n.llm.nativas(a.optString("model", "default"))

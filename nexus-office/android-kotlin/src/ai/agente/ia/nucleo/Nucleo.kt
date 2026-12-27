@@ -28,6 +28,10 @@ class Nucleo(val plataforma: Plataforma) {
     val termux: Termux
     val supervisor: Supervisor
     val agentes: Agentes
+    val rag: Rag
+    val embeddings: Embeddings
+    val grafo: GestorGrafo
+    val medios: Medios
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -50,6 +54,13 @@ class Nucleo(val plataforma: Plataforma) {
         Incluidas.registrar(supervisor, this)
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         agentes = Agentes(this)
+        rag = Rag(this)
+        embeddings = Embeddings(this)
+        grafo = GestorGrafo(this)
+        RutasConocimiento(this).herramientas(supervisor)
+        medios = Medios(this)
+        medios.herramientas(supervisor)
+        config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         monitor.arrancar()
         log.info("Agente IA $VERSION (edicion $EDICION) listo en ${plataforma.datos}")
     }

@@ -123,6 +123,10 @@ interface Plataforma {
     fun ubicacion(): Ubicacion? = null
     fun dnsActivos(): List<String> = emptyList()
     fun notificar(titulo: String, texto: String) {}
+    fun decodificarImagen(datos: ByteArray): Lienzo? = null           // BitmapFactory en Android, ImageIO en el PC
+    fun jpeg(img: Lienzo, calidad: Int): ByteArray? = null           // Bitmap.compress / ImageIO
+    fun tts(texto: String, velocidad: Double, voz: String): ByteArray? = null  // WAV con el motor de voz del sistema
+    fun vocesSistema(): org.json.JSONArray = org.json.JSONArray()
 }
 
 fun leerTexto(f: File): String? = try { if (f.isFile) f.readText() else null } catch (_: Exception) { null }

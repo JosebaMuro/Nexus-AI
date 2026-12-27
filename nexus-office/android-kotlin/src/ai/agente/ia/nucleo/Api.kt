@@ -90,7 +90,7 @@ class Api(private val n: Nucleo) {
                 "image" to jo("model" to null, "runtime" to null, "engine" to "escena"),
                 "voice" to jo("tts" to ja("browser"), "stt" to ja("browser"), "tts_active" to "browser", "stt_active" to "browser", "stt_model" to "base"),
                 "memory" to n.memoria.estadisticas(), "graph" to n.memoria.estadisticasGrafo(),
-                "rag" to jo("documents" to 0, "chunks" to 0, "by_scope" to JSONObject()), "tuning" to JSONArray(),
+                "rag" to n.rag.estadisticas(), "tuning" to JSONArray(),
                 "assist" to jo("embedder" to "lexico", "semantic" to false, "last" to JSONObject()),
                 "coop" to jo("running" to false, "peers" to 0, "vip" to ""),
                 "pending_approvals" to n.supervisor.listaPendientes().length(), "pending_proposals" to 0,
@@ -118,13 +118,11 @@ class Api(private val n: Nucleo) {
             jo("applied" to aplicados)
         }
         s.get("/api/monitor") { _ -> n.monitor.vivo() }
-        s.get("/api/prompt/styles") { _ -> n.recursoJson("datos/estilos.json") ?: JSONObject() }
         s.get("/api/lan") { p ->
             if (p.cliente !in locales) falla(403, "Solo desde el propio equipo")
             jo("key" to claveRed(), "listening_lan" to false, "port" to n.servidor.puerto, "urls" to JSONArray())
         }
         s.get("/api/service") { _ -> jo("kind" to "android", "registered" to "android", "supported" to true, "admin_os" to false, "port" to n.servidor.puerto) }
-        s.get("/api/outputs") { _ -> jo("images" to JSONArray(), "music" to JSONArray(), "docs" to JSONArray()) }
         s.get("/api/agentes/actividad") { _ -> jo("eventos" to n.actividades()) }
         s.get("/api/edicion") { _ -> jo("edicion" to EDICION, "version" to VERSION, "pendiente" to PENDIENTE) }
     }
@@ -182,12 +180,13 @@ class Api(private val n: Nucleo) {
         s.get("/api/graph/scopes") { _ ->
             val tam = n.db.consulta("SELECT scope, COUNT(*) AS n FROM entities GROUP BY scope").associate { it.txt("scope") to it.ent("n") }
             val rel = n.db.consulta("SELECT scope, COUNT(*) AS n FROM relations GROUP BY scope").associate { it.txt("scope") to it.ent("n") }
+                val docs = n.db.consulta("SELECT agent, COUNT(*) AS n FROM rag_docs GROUP BY agent").associate { it.txt("agent") to it.ent("n") }
             val out = JSONArray()
-            out.put(jo("id" to "", "name" to "General", "icon" to "◎", "color" to "", "entities" to (tam[""] ?: 0), "relations" to (rel[""] ?: 0), "documents" to 0))
+            out.put(jo("id" to "", "name" to "General", "icon" to "◎", "color" to "", "entities" to (tam[""] ?: 0), "relations" to (rel[""] ?: 0), "documents" to (docs[""] ?: 0)))
             n.agentes.lista().forEach { a ->
                 val id = a.getString("id")
                 out.put(jo("id" to id, "name" to a.optString("name"), "icon" to a.optString("icon"), "color" to a.optString("color"),
-                    "entities" to (tam[id] ?: 0), "relations" to (rel[id] ?: 0), "documents" to 0))
+                    "entities" to (tam[id] ?: 0), "relations" to (rel[id] ?: 0), "documents" to (docs[id] ?: 0)))
             }
             out
         }
@@ -198,9 +197,8 @@ class Api(private val n: Nucleo) {
             n.db.ejecutar("DELETE FROM entities WHERE id=?", id)
             jo("ok" to true)
         }
-        // RAG: fase 2. La vista del nucleo lo pide al abrirse, asi que se responde vacio
-        s.get("/api/rag") { _ -> jo("documents" to JSONArray(), "stats" to jo("documents" to 0, "chunks" to 0, "by_scope" to JSONObject()), "pendiente" to true) }
-        s.get("/api/rag/crawls") { _ -> JSONArray() }
+        RutasConocimiento(n).registrar(s)
+        n.medios.registrar(s)
     }
 
     // ------------------------------------------------------------ agentes
@@ -343,7 +341,6 @@ class Api(private val n: Nucleo) {
         s.get("/api/coop") { _ -> jo("running" to false, "node_id" to "", "name" to n.config.texto("user.assistant_name", "Agente IA"), "vip" to "", "network_id" to "",
             "configured" to false, "listen" to false, "port" to 8766, "links" to JSONArray(), "outbound" to JSONObject(), "peers" to JSONArray(),
             "chat" to JSONArray(), "addresses" to JSONArray(), "pendiente" to true) }
-        s.get("/api/video") { _ -> JSONArray() }
         // estado del avatar para relojes y placas (fase 4): se guarda el ultimo para quien lo pida
         s.post("/api/dispositivos/estado") { p -> estadoAvatar = jo("estado" to p.texto("estado", "idle"), "nivel" to p.campo("nivel"), "t" to ahora()); estadoAvatar }
         s.get("/api/dispositivos/estado") { _ -> estadoAvatar }
@@ -393,7 +390,7 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("lounge" to 3, "studio" to 2, "bolsa" to 3, "herrero" to 4, "mundo" to 4, "terminal" to 4,
+        val PENDIENTE = jo("lounge" to 3, "bolsa" to 3, "herrero" to 4, "mundo" to 4, "terminal" to 4,
             "devices" to 4, "net" to 4, "instaladores" to 4)
     }
 }
