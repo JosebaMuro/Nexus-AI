@@ -372,7 +372,8 @@ class Salon(val n: Nucleo) {
 
     fun registrar(s: ServidorHttp) {
         s.get("/api/lounge") { _ -> jo("messages" to JSONArray(historial(150)), "skills" to habilidades(), "proposals" to propuestas(), "gaps" to carencias(),
-            "agents" to JSONArray(n.agentes.lista()), "busy" to ocupado) }
+            "agents" to JSONArray(n.agentes.lista().map { JSONObject(it.toString()).put("aspecto", n.avatares.aspectoEscena(n.avatares.deAgente(it))) }),
+            "busy" to ocupado, "yo" to n.avatares.escenaYo()) }
         s.post("/api/lounge/meet") { p ->
             if (ocupado) jo("started" to false, "busy" to true)
             else { val t = p.json().optString("topic"); Thread({ reunir(tema = t) }, "reunion").apply { isDaemon = true }.start(); jo("started" to true) }

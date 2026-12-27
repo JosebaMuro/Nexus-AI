@@ -1,6 +1,24 @@
 # Cambios
 
-## Agente IA 4.7.0 (en preparación): avatares animados por agente
+## Agente IA 4.7.0: avatares animados por agente y app Kotlin con RAG, medios, oficina y bolsa (2026-12-27)
+
+### App Android en Kotlin (fases 2 y 3)
+
+- **Biblioteca RAG completa** en Kotlin: ingesta de documentos, fragmentos, búsqueda híbrida, grafo de conocimiento y
+  rastreo web (también por lista de URLs).
+- **Imagen, música, vídeo y voz** sin Python: escenas e imagen procedural, análisis de imágenes, generador de vídeo y
+  voces del equipo.
+- **Oficina**: perfiles de pymes, salón con reuniones, despachos y grafos por agente.
+- **Bolsa**: mesa simulada con datos reales, laboratorio (señales, backtest, Montecarlo, optimizador de cartera, mesa
+  de analistas), agente autónomo, noticias y bróker (Alpaca en papel o manual).
+- **Terminal de bolsa**: recetas de datos (Nasdaq, Yahoo, TradingView, FRED, SEC EDGAR), opciones, riesgo y estrés,
+  valoración DCF, cribas, alertas, expedientes y verificación de cifras, con las mismas herramientas de los agentes.
+- **Avatares animados** también en la app Kotlin: los retratos y sus clips se dibujan en SVG animado (sin ffmpeg ni
+  Pillow), los avatares de imagen se animan sobre la propia imagen y los paquetes Muse se importan y exportan igual.
+- Queda para la 4.8.0 (fase 4): Mundo, Herrero, Terminal IA, instaladores, red cooperativa, VPN y escritorio remoto.
+
+### Avatares animados por agente
+
 
 - **Sistema de avatares de «9000 tokens»** (formato Meta Muse): imagen fija y un clip en bucle por estado (waking,
   idle, connecting, working, waiting_for_subagents, making_something, milestone_level_up) con sus respaldos. Nueva

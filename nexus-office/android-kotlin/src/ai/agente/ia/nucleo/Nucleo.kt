@@ -35,6 +35,7 @@ class Nucleo(val plataforma: Plataforma) {
     val oficina: Oficina
     val salon: Salon
     val mesa: Mesa
+    val avatares by lazy { Avatares(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad

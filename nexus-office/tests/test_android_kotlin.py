@@ -40,3 +40,20 @@ def test_fuentes_kotlin():
 def test_termux_fijado():
     ft = _modulo("fetch_termux")
     assert len(ft.BOOTSTRAP_SHA256) == 64
+
+
+def test_version_kotlin_igual():
+    import nexus
+    base = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Base.kt").read_text(encoding="utf-8")
+    assert f'const val VERSION = "{nexus.__version__}"' in base
+
+
+def test_rutas_avatares_kotlin():
+    """La app Kotlin sirve las mismas rutas de avatares animados que la edicion Python."""
+    import re
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Avatares.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_avatares.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/avatares[^"]*)"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(/api/avatares[^"]*)"', kt)}
+    assert rutas_py <= rutas_kt, rutas_py - rutas_kt

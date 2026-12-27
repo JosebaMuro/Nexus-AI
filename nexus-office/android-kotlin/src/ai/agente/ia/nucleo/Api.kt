@@ -208,6 +208,7 @@ class Api(private val n: Nucleo) {
         n.oficina.registrar(s)
         n.salon.registrar(s)
         n.mesa.registrar(s)
+        n.avatares.registrar(s)
     }
 
     // ------------------------------------------------------------ agentes

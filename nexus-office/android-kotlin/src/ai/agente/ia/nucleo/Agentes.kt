@@ -25,7 +25,7 @@ class Agentes(private val n: Nucleo) {
         val CAMPOS = jo("id" to "", "name" to "", "description" to "", "system_prompt" to "Eres un asistente util.", "model" to "default",
             "temperature" to null, "max_tokens" to null, "tools" to ja("*"), "memory" to true, "can_delegate_to" to JSONArray(),
             "keywords" to JSONArray(), "specialty" to "", "color" to "#00f0ff", "icon" to "◆", "enabled" to true, "sexo" to "", "voz" to "",
-            "voz_ritmo" to 0.0, "max_steps" to 0)
+            "voz_ritmo" to 0.0, "max_steps" to 0, "avatar" to "")
         private val MATH = Regex("^[\\d\\s.,+\\-*/^()%a-z_]*\\d[\\d\\s.,+\\-*/^()%a-z_]*$", RegexOption.IGNORE_CASE)
 
         /** Intenciones inequivocas que se resuelven sin esperar al modelo (via rapida de la edicion Python). */
