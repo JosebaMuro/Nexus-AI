@@ -96,3 +96,20 @@ def test_instaladores_kotlin():
     assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
     ids_kt = set(re.findall(r'listOf\("([\w-]+)", "', kt))
     assert {c[0] for c in CATALOGO} <= ids_kt
+
+
+def test_red_kotlin():
+    """Red en Kotlin: cooperativa, acceso remoto, VPN y red local con las mismas rutas que la Python."""
+    import re
+    nucleo = RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo"
+    kt = "".join((nucleo / f).read_text(encoding="utf-8") for f in ("RedCoop.kt", "RedRemota.kt", "Api.kt"))
+    py = (RAIZ / "nexus" / "server" / "app.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    patron = r"/api/(?:coop|remote|vpn|lan)[^\"]*"
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(' + patron + ')"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r'(?:s\.\w+\(|listOf\(|, )"(' + patron + ')"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    # mismo cifrado que coop/crypto.py: scrypt, AES-GCM con el tag como AAD e invitacion NEXUS1
+    red = (nucleo / "RedCoop.kt").read_text(encoding="utf-8")
+    assert '"nexus-lan:$red"' in red and "AES/GCM/NoPadding" in red and '"NEXUS1:"' in red
+    assert (RAIZ / "nexus" / "remote" / "pair.html").exists()

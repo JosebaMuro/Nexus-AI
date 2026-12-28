@@ -90,6 +90,8 @@ def main(destino: str) -> None:
     print("  datos/paises.json")
     shutil.copyfile(RAIZ / "nexus" / "devices" / "ciudades.json", d / "ciudades.json")   # ciudades para el tiempo de Mundo
     print("  datos/ciudades.json")
+    shutil.copyfile(RAIZ / "nexus" / "remote" / "pair.html", d / "pair.html")   # pagina de emparejamiento del acceso remoto
+    print("  datos/pair.html")
 
 
 if __name__ == "__main__":

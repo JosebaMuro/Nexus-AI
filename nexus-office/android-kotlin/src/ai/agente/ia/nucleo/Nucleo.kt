@@ -39,6 +39,8 @@ class Nucleo(val plataforma: Plataforma) {
     val mundo by lazy { Mundo(this) }
     val terminal by lazy { TerminalIA(this) }
     val instaladores by lazy { Instaladores(this) }
+    val coop by lazy { Coop(this) }
+    val remoto by lazy { AccesoRemoto(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -123,10 +125,16 @@ class Nucleo(val plataforma: Plataforma) {
         Api(this).registrar(servidor)
         servidor.arrancar(host, puerto)
         log.info("Servidor en http://$host:${servidor.puerto}")
+        Thread({
+            try { remoto.aplicar() } catch (e: Exception) { log.aviso("Acceso remoto: ${e.message}") }
+            if (config.bool("coop.enabled", false)) try { coop.arrancar() } catch (e: Exception) { log.aviso("LAN virtual: ${e.message}") }
+        }, "red").apply { isDaemon = true }.start()
         Thread({ try { hardware.detectar() } catch (e: Exception) { log.aviso("Deteccion de hardware: ${e.message}") } }, "hardware").apply { isDaemon = true }.start()
     }
 
     fun parar() {
+        try { remoto.parar() } catch (_: Exception) {}
+        try { coop.parar() } catch (_: Exception) {}
         try { servidor.parar() } catch (_: Exception) {}
         try { motor.parar() } catch (_: Exception) {}
         try { termux.pararTodo() } catch (_: Exception) {}

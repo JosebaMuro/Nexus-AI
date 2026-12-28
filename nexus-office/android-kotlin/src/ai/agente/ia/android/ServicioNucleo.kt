@@ -76,7 +76,7 @@ class ServicioNucleo : Service() {
         Thread({
             try {
                 val n = Nucleo(PlataformaAndroid(applicationContext))
-                n.arrancar("127.0.0.1", PUERTO)
+                n.arrancar(n.config.texto("server.host", "127.0.0.1"), PUERTO)   // 0.0.0.0 si se abre a la red local
                 nucleo = n
                 estado = "listo"
                 bloqueo = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AgenteIA:nucleo").apply {

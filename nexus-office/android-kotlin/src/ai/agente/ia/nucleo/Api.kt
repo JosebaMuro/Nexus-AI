@@ -28,8 +28,10 @@ class Api(private val n: Nucleo) {
     private fun admin(p: Peticion) { if (!p.admin) falla(403, "Requiere modo administrador") }
 
     fun registrar(s: ServidorHttp) {
-        s.antes = { p ->
+        s.antes = antes@{ p ->
             p.admin = n.tokenValido(p.cabeceras["x-admin-token"])
+            // puerto de acceso remoto: todo exige un dispositivo emparejado, venga de donde venga
+            if (p.remoto) { n.remoto.puerta(p); return@antes }
             // red local: igual que la Python, fuera del propio movil hace falta la clave de red
             if (p.cliente !in locales && p.ruta.startsWith("/api/") && p.ruta != "/api/ping") {
                 val clave = p.cabeceras["x-nexus-key"] ?: p.q("key").ifEmpty { Regex("nexus_key=([^;]+)").find(p.cabeceras["cookie"] ?: "")?.groupValues?.get(1) ?: "" }
@@ -44,6 +46,8 @@ class Api(private val n: Nucleo) {
         modelos(s)
         hardware(s)
         termux(s)
+        n.coop.registrar(s)
+        n.remoto.registrar(s)
         pendientes(s)
         websocket(s)
     }
@@ -120,7 +124,15 @@ class Api(private val n: Nucleo) {
         s.get("/api/monitor") { _ -> n.monitor.vivo() }
         s.get("/api/lan") { p ->
             if (p.cliente !in locales) falla(403, "Solo desde el propio equipo")
-            jo("key" to claveRed(), "listening_lan" to false, "port" to n.servidor.puerto, "urls" to JSONArray())
+            val enRed = n.config.texto("server.host", "127.0.0.1") !in listOf("127.0.0.1", "localhost")
+            jo("key" to claveRed(), "listening_lan" to enRed, "port" to n.servidor.puerto,
+                "urls" to JSONArray(Direcciones.overlay().sortedBy { it.optString("kind") != "lan" }.map { it.getString("ip") }.filter { !it.startsWith("169.254.") }
+                    .map { "http://$it:${n.servidor.puerto}/?key=${claveRed()}" }))
+        }
+        s.post("/api/lan/enable") { p ->
+            admin(p)
+            n.config.poner("server.host", if (p.json().optBoolean("enabled")) "0.0.0.0" else "127.0.0.1"); claveRed()
+            jo("host" to n.config.texto("server.host"), "restart_required" to true)
         }
         s.get("/api/service") { _ -> jo("kind" to "android", "registered" to "android", "supported" to true, "admin_os" to false, "port" to n.servidor.puerto) }
         s.get("/api/agentes/actividad") { _ -> jo("eventos" to n.actividades()) }
@@ -351,9 +363,6 @@ class Api(private val n: Nucleo) {
     // ------------------------------------------------------------ vistas de fases siguientes
     private fun pendientes(s: ServidorHttp) {
         // Lo que la interfaz pide sola al arrancar o al abrir las vistas que si estan portadas: respuestas vacias validas
-        s.get("/api/coop") { _ -> jo("running" to false, "node_id" to "", "name" to n.config.texto("user.assistant_name", "Agente IA"), "vip" to "", "network_id" to "",
-            "configured" to false, "listen" to false, "port" to 8766, "links" to JSONArray(), "outbound" to JSONObject(), "peers" to JSONArray(),
-            "chat" to JSONArray(), "addresses" to JSONArray(), "pendiente" to true) }
         // estado del avatar para relojes y placas (fase 4): se guarda el ultimo para quien lo pida
         s.post("/api/dispositivos/estado") { p -> estadoAvatar = jo("estado" to p.texto("estado", "idle"), "nivel" to p.campo("nivel"), "t" to ahora()); estadoAvatar }
         s.get("/api/dispositivos/estado") { _ -> estadoAvatar }
@@ -402,7 +411,6 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("herrero" to 4, 
-            "devices" to 4, "net" to 4)
+        val PENDIENTE = jo("herrero" to 4, "devices" to 4)
     }
 }
