@@ -197,7 +197,8 @@ class Mcp(private val n: Nucleo) {
         n.supervisor.herramientas.keys.filter { it.startsWith("mcp_") }.forEach { n.supervisor.herramientas.remove(it) }
         val est = JSONObject()
         for (sv in n.config.lista("mcp.servidores").objetos()) {
-            val nombre = sv.optString("nombre").ifEmpty { continue }
+            val nombre = sv.optString("nombre")
+            if (nombre.isEmpty()) continue
             if (sv.has("activo") && !sv.optBoolean("activo", true)) { est.put(nombre, jo("conectado" to false, "error" to "", "herramientas" to JSONArray(), "activo" to false)); continue }
             try {
                 val canal: CanalMcp = if (sv.optString("url").isNotEmpty()) {

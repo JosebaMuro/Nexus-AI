@@ -349,7 +349,7 @@ class Coop(private val n: Nucleo) {
         val vecinoActual = when (dueno) { is ConexionWs -> dueno.datos as? String; is Array<*> -> dueno[0] as? String; else -> null }
         if (msg.optString("type") == "hello" && vecinoActual == null) {
             val v = msg.getString("src")
-            when (dueno) { is ConexionWs -> dueno.datos = v; is Array<*> -> @Suppress("UNCHECKED_CAST") (dueno as Array<String?>)[0] = v }
+            when (dueno) { is ConexionWs -> dueno.datos = v; is Array<*> -> { @Suppress("UNCHECKED_CAST") val arr = dueno as Array<String?>; arr[0] = v } }
             enlaces[v] = enlace
             actualizarPar(msg, 1, v)
             avisar(jo("type" to "peer_join", "peer" to pares[v]))
