@@ -82,3 +82,17 @@ def test_terminal_kotlin():
     rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/terminal[^"]*)"', py)}
     rutas_kt = {norm(r) for r in re.findall(r'(?:ruta\("\w+", |s\.\w+\()"(/api/terminal[^"]*)"', kt)}
     assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+
+
+def test_instaladores_kotlin():
+    """Instaladores sin conexion en Kotlin: mismas rutas y mismo catalogo (mas la APK Kotlin)."""
+    import re
+    from nexus.instaladores import CATALOGO
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Instaladores.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_instaladores.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/instaladores[^"]*)"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(/api/instaladores[^"]*)"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    ids_kt = set(re.findall(r'listOf\("([\w-]+)", "', kt))
+    assert {c[0] for c in CATALOGO} <= ids_kt

@@ -211,6 +211,7 @@ class Api(private val n: Nucleo) {
         n.avatares.registrar(s)
         n.mundo.registrar(s)
         n.terminal.registrar(s)
+        n.instaladores.registrar(s)
     }
 
     // ------------------------------------------------------------ agentes
@@ -402,6 +403,6 @@ class Api(private val n: Nucleo) {
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
         val PENDIENTE = jo("herrero" to 4, 
-            "devices" to 4, "net" to 4, "instaladores" to 4)
+            "devices" to 4, "net" to 4)
     }
 }

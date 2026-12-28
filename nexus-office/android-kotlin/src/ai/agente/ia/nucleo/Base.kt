@@ -128,6 +128,7 @@ interface Plataforma {
     fun jpeg(img: Lienzo, calidad: Int): ByteArray? = null           // Bitmap.compress / ImageIO
     fun tts(texto: String, velocidad: Double, voz: String): ByteArray? = null  // WAV con el motor de voz del sistema
     fun vocesSistema(): org.json.JSONArray = org.json.JSONArray()
+    fun apkPropia(): File? = null                      // la APK instalada (para repartirla a otros moviles)
 }
 
 fun leerTexto(f: File): String? = try { if (f.isFile) f.readText() else null } catch (_: Exception) { null }

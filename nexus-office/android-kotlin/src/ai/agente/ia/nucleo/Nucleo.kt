@@ -38,6 +38,7 @@ class Nucleo(val plataforma: Plataforma) {
     val avatares by lazy { Avatares(this) }
     val mundo by lazy { Mundo(this) }
     val terminal by lazy { TerminalIA(this) }
+    val instaladores by lazy { Instaladores(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
