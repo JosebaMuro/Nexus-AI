@@ -162,6 +162,10 @@ class Termux(private val n: Nucleo) {
     /** Lanza una orden de bash en Termux y devuelve el proceso (salida y errores juntos) para leerlo a medida. */
     fun iniciar(orden: String, carpeta: String = ""): Process = proceso(orden, carpeta).start()
 
+    /** Igual, pero con los errores aparte (descartados): para protocolos por stdout como los servidores MCP. */
+    fun iniciarSeparado(orden: String, carpeta: String = ""): Process =
+        proceso(orden, carpeta).redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+
     /** Ejecuta y espera (como mucho espera_s). Devuelve salida (recortada), codigo y si se corto. */
     fun ejecutar(orden: String, carpeta: String = "", esperaS: Double = 120.0, maxSalida: Int = 12000): JSONObject {
         val t0 = System.currentTimeMillis()

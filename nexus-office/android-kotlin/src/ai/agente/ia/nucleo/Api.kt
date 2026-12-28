@@ -11,7 +11,6 @@ import java.io.File
  */
 class Api(private val n: Nucleo) {
     private val log = Log("api")
-    @Volatile private var estadoAvatar = jo("estado" to "idle", "nivel" to null, "t" to 0)
     /** Modelos GGUF de texto instalados con su motor y la mejor velocidad medida (vista SISTEMA). */
     private fun modelosMotor(): List<JSONObject> {
         val activo = n.modelos.activo("llm")?.optString("id")
@@ -48,6 +47,9 @@ class Api(private val n: Nucleo) {
         termux(s)
         n.coop.registrar(s)
         n.remoto.registrar(s)
+        n.dispositivos.registrar(s)
+        n.mcp.registrar(s, locales)
+        n.propuestas.registrar(s)
         pendientes(s)
         websocket(s)
     }
@@ -97,7 +99,7 @@ class Api(private val n: Nucleo) {
                 "rag" to n.rag.estadisticas(), "tuning" to JSONArray(),
                 "assist" to jo("embedder" to "lexico", "semantic" to false, "last" to JSONObject()),
                 "coop" to jo("running" to false, "peers" to 0, "vip" to ""),
-                "pending_approvals" to n.supervisor.listaPendientes().length(), "pending_proposals" to 0,
+                "pending_approvals" to n.supervisor.listaPendientes().length(), "pending_proposals" to n.propuestas.lista("pendiente").size,
                 "suggest_smaller_model" to (n.hardware.consejoModelo() != null), "perfil_hw" to "Automático",
                 "termux" to n.termux.estado())
         }
@@ -176,7 +178,6 @@ class Api(private val n: Nucleo) {
             jo("ok" to true)
         }
         s.get("/api/tools/audit") { p -> admin(p); n.supervisor.auditoria(p.qEnt("limit", 100)) }
-        s.get("/api/proposals") { _ -> JSONArray() }
     }
 
     // ------------------------------------------------------------ memoria y grafo
@@ -350,7 +351,7 @@ class Api(private val n: Nucleo) {
     private fun termux(s: ServidorHttp) {
         s.get("/api/termux") { _ -> n.termux.estado() }
         s.post("/api/termux/instalar") { _ ->
-            Thread({ try { n.termux.asegurar(); n.difundir(jo("type" to "termux", "estado" to "instalado")) } catch (e: Exception) {
+            Thread({ try { n.termux.asegurar(); n.propuestas.cargarTodas(); n.difundir(jo("type" to "termux", "estado" to "instalado")) } catch (e: Exception) {
                 log.error("Termux: ${e.message}"); n.difundir(jo("type" to "termux", "estado" to "error", "error" to e.message)) } }, "termux").start()
             jo("ok" to true)
         }
@@ -363,9 +364,6 @@ class Api(private val n: Nucleo) {
     // ------------------------------------------------------------ vistas de fases siguientes
     private fun pendientes(s: ServidorHttp) {
         // Lo que la interfaz pide sola al arrancar o al abrir las vistas que si estan portadas: respuestas vacias validas
-        // estado del avatar para relojes y placas (fase 4): se guarda el ultimo para quien lo pida
-        s.post("/api/dispositivos/estado") { p -> estadoAvatar = jo("estado" to p.texto("estado", "idle"), "nivel" to p.campo("nivel"), "t" to ahora()); estadoAvatar }
-        s.get("/api/dispositivos/estado") { _ -> estadoAvatar }
         s.get("/api/downloads") { _ -> jo("folder" to File(n.plataforma.datos, "descargas").path, "host" to "android-arm64", "host_label" to "Android", "files" to JSONArray()) }
         s.get("/api/hw/perfiles") { _ -> jo("perfiles" to JSONArray(), "activo" to "auto", "gpu" to "", "gpus" to JSONArray(),
             "modelos" to JSONArray(n.modelos.lista().filter { it.optString("kind") == "llm" }.map { jo("id" to it.optString("id"), "name" to it.optString("name"), "size_gb" to redondeo(it.optDouble("size", 0.0) / 1073741824, 1)) }),
@@ -411,6 +409,6 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("herrero" to 4, "devices" to 4)
+        val PENDIENTE = jo("herrero" to 4)
     }
 }

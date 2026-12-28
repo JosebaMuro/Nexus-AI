@@ -41,9 +41,11 @@ class Herramienta(
     val f: (JSONObject, Contexto) -> Any?,
 ) {
     var activa = true
+    var fuente = "builtin"          // builtin | community (aprobada por el administrador) | mcp
+    var autor = "nexus"
     fun publica(): JSONObject = jo("name" to nombre, "description" to descripcion, "parameters" to parametros)
     fun ficha(): JSONObject = jo("name" to nombre, "description" to descripcion, "parameters" to parametros, "risk" to riesgo,
-        "permissions" to permisos, "version" to "1.0", "author" to "nexus", "source" to "builtin", "enabled" to activa,
+        "permissions" to permisos, "version" to "1.0", "author" to autor, "source" to (if (nombre.startsWith("mcp_")) "mcp" else fuente), "enabled" to activa,
         "sandbox" to when (ambito) { Ambito.FUERA -> "fuera de Termux: pide permiso"; Ambito.RUTA -> "libre dentro de Termux; fuera pide permiso"; else -> "libre" })
 }
 

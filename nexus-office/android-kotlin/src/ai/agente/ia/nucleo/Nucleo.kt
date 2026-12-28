@@ -41,6 +41,9 @@ class Nucleo(val plataforma: Plataforma) {
     val instaladores by lazy { Instaladores(this) }
     val coop by lazy { Coop(this) }
     val remoto by lazy { AccesoRemoto(this) }
+    val dispositivos by lazy { HubDispositivos(this) }
+    val mcp by lazy { Mcp(this) }
+    val propuestas by lazy { Propuestas(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -77,6 +80,7 @@ class Nucleo(val plataforma: Plataforma) {
         mesa.herramientas(supervisor)
         Thread({ try { mesa.arrancar() } catch (e: Exception) { log.aviso("Bolsa: ${e.message}") } }, "bolsa").apply { isDaemon = true }.start()
         mundo.herramientas(supervisor)
+        propuestas.herramientas(supervisor)
         if (plataforma.javaClass.simpleName != "PlataformaPc" || System.getenv("NEXUS_SIN_MUNDO") == null) mundo.iniciar()
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         monitor.arrancar()
@@ -128,6 +132,8 @@ class Nucleo(val plataforma: Plataforma) {
         Thread({
             try { remoto.aplicar() } catch (e: Exception) { log.aviso("Acceso remoto: ${e.message}") }
             if (config.bool("coop.enabled", false)) try { coop.arrancar() } catch (e: Exception) { log.aviso("LAN virtual: ${e.message}") }
+            if (config.lista("mcp.servidores").length() > 0) mcp.conectar()
+            try { propuestas.cargarTodas() } catch (e: Exception) { log.aviso("Herramientas de la comunidad: ${e.message}") }
         }, "red").apply { isDaemon = true }.start()
         Thread({ try { hardware.detectar() } catch (e: Exception) { log.aviso("Deteccion de hardware: ${e.message}") } }, "hardware").apply { isDaemon = true }.start()
     }
@@ -135,6 +141,7 @@ class Nucleo(val plataforma: Plataforma) {
     fun parar() {
         try { remoto.parar() } catch (_: Exception) {}
         try { coop.parar() } catch (_: Exception) {}
+        try { mcp.parar() } catch (_: Exception) {}
         try { servidor.parar() } catch (_: Exception) {}
         try { motor.parar() } catch (_: Exception) {}
         try { termux.pararTodo() } catch (_: Exception) {}

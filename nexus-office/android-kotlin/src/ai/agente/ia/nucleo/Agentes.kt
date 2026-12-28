@@ -65,7 +65,12 @@ class Agentes(private val n: Nucleo) {
         val lista = n.recursoJson("datos/agentes.json") as? JSONArray ?: return
         for (a in lista.objetos()) {
             val f = File(dir, "${a.optString("id")}.json")
-            if (!f.exists()) escribirAtomico(f, a.toString(1))
+            if (!f.exists()) { escribirAtomico(f, a.toString(1)); continue }
+            // agente que estaba apagado a la espera de su fase y que esta version ya trae: se enciende
+            if (!a.has("pendiente_fase")) try {
+                val viejo = JSONObject(f.readText())
+                if (viejo.has("pendiente_fase")) { viejo.remove("pendiente_fase"); viejo.put("enabled", true); escribirAtomico(f, viejo.toString(1)) }
+            } catch (_: Exception) {}
         }
     }
 

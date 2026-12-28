@@ -411,10 +411,11 @@ class Coop(private val n: Nucleo) {
                     avisar(jo("type" to "memory_shared", "from" to quien, "count" to hechos.size))
                 }
                 "share.tool" -> if (n.config.bool("coop.share_tools", true)) {
-                    // la app Kotlin no ejecuta codigo Python de herramientas: la propuesta se guarda como nota para revisarla
+                    // entra como propuesta a revisar (se ejecutara en Termux si el administrador la aprueba)
                     val b = msg.getJSONObject("body"); val quien = pares[msg.getString("src")]?.optString("name") ?: msg.getString("src")
-                    n.memoria.recordar("Herramienta compartida por $quien: ${b.optString("name")} - ${b.optString("description")}".take(500), "note", 0.3, "peer:$quien")
-                    avisar(jo("type" to "tool_shared", "from" to quien, "proposal" to null))
+                    val prop = n.propuestas.crear(b.getString("name"), b.optString("description"), b.getString("code"), null, b.optString("risk", "medium"),
+                        "Compartida por el nodo $quien. ${b.optString("rationale")}", "peer:$quien")
+                    avisar(jo("type" to "tool_shared", "from" to quien, "proposal" to prop.opt("id")))
                 }
                 "res" -> pendientes[msg.optString("rid")]?.put(msg.getJSONObject("body"))
             }
@@ -554,7 +555,7 @@ class Coop(private val n: Nucleo) {
             val b = p.json()
             try { jo("answer" to agenteRemoto(b.optString("node"), b.optString("agent", "auto"), b.optString("text"))) } catch (e: Exception) { falla(400, e.message ?: "") }
         }
-        s.post("/api/coop/share-proposal/{pid}") { _ -> falla(404, "propuesta desconocida") }
+        s.post("/api/coop/share-proposal/{pid}") { p -> admin(p); compartirPropuesta(n.propuestas.obtener(p.p("pid")) ?: falla(404, "propuesta desconocida")); jo("ok" to true) }
         s.post("/api/coop/share-facts") { p ->
             admin(p)
             val hechos = n.memoria.listar("fact", 30, 0).map { it.txt("content") }
