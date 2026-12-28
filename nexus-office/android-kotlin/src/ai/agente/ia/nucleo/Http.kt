@@ -34,6 +34,8 @@ class Peticion(
 ) {
     val params = HashMap<String, String>()
     var admin = false
+    var remoto = false          // llego por el puerto de acceso remoto (HTTPS, solo dispositivos emparejados)
+    var dispositivo = ""        // dispositivo emparejado que hace la peticion (acceso remoto)
 
     fun q(k: String, def: String = ""): String = query[k] ?: def
     fun qEnt(k: String, def: Int): Int = query[k]?.toIntOrNull() ?: def
@@ -71,6 +73,7 @@ open class Respuesta(
     val datos: ByteArray = ByteArray(0),
     val cabeceras: Map<String, String> = emptyMap(),
     val fichero: File? = null,
+    val flujo: ((Flujo) -> Unit)? = null,   // respuesta que se va enviando por trozos (chunked), p. ej. NDJSON
 ) {
     companion object {
         fun json(v: Any?, codigo: Int = 200) = Respuesta(codigo, "application/json",
@@ -81,11 +84,24 @@ open class Respuesta(
     }
 }
 
+/** Salida de una respuesta por trozos: cada linea se envia en cuanto se escribe. */
+class Flujo(private val sal: OutputStream) {
+    @Synchronized fun escribir(texto: String) {
+        val b = texto.toByteArray()
+        if (b.isEmpty()) return
+        sal.write((Integer.toHexString(b.size) + "\r\n").toByteArray()); sal.write(b); sal.write("\r\n".toByteArray()); sal.flush()
+    }
+    fun linea(o: JSONObject) = escribir(o.toString() + "\n")
+    internal fun cerrar() { sal.write("0\r\n\r\n".toByteArray()); sal.flush() }
+}
+
 typealias Manejador = (Peticion) -> Any?
 
 class ConexionWs(private val socket: Socket, private val salida: OutputStream) {
     @Volatile var abierta = true
     val id = Integer.toHexString(System.identityHashCode(this))
+    var dispositivo = ""          // dispositivo emparejado (acceso remoto)
+    @Volatile var datos: Any? = null   // estado de quien usa la conexion (p. ej. el vecino de la red cooperativa)
 
     @Synchronized
     fun enviar(texto: String) {
@@ -120,6 +136,7 @@ class ServidorHttp(private val log: Log = Log("http")) {
     val sockets: MutableSet<ConexionWs> = ConcurrentHashMap.newKeySet()
     var alAbrirWs: (ConexionWs) -> Unit = {}
     var alMensajeWs: (ConexionWs, String) -> Unit = { _, _ -> }
+    var alCerrarWs: (ConexionWs) -> Unit = {}
     var antes: (Peticion) -> Unit = {}          // autenticacion (token de administrador, clave de la red local)
     private var servidor: ServerSocket? = null
     private val hilos = Executors.newCachedThreadPool { r -> Thread(r, "http").apply { isDaemon = true } }
@@ -160,6 +177,23 @@ class ServidorHttp(private val log: Log = Log("http")) {
         log.info("Servidor en http://$host:$puerto")
     }
 
+    /** Segundo puerto con TLS (acceso remoto): mismas rutas, peticiones marcadas como remotas. */
+    fun arrancarTls(host: String, puertoPedido: Int, ctx: javax.net.ssl.SSLContext): ServerSocket {
+        val s = ctx.serverSocketFactory.createServerSocket(puertoPedido, 64, InetAddress.getByName(host)) as javax.net.ssl.SSLServerSocket
+        s.reuseAddress = true
+        try { s.enabledProtocols = s.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray() } catch (_: Exception) {}
+        Thread({
+            while (!s.isClosed) {
+                try {
+                    val c = s.accept()
+                    hilos.execute { atender(c, true) }
+                } catch (_: SocketException) { break } catch (e: Exception) { log.aviso("accept TLS: ${e.message}") }
+            }
+        }, "https-accept").apply { isDaemon = true }.start()
+        log.info("Acceso remoto HTTPS en el puerto ${s.localPort}")
+        return s
+    }
+
     fun parar() {
         try { servidor?.close() } catch (_: Exception) {}
         sockets.forEach { it.cerrar() }
@@ -168,7 +202,7 @@ class ServidorHttp(private val log: Log = Log("http")) {
     fun difundir(evento: JSONObject) { val t = evento.toString(); sockets.forEach { it.enviar(t) } }
 
     // ---------------------------------------------------------------- una conexion
-    private fun atender(c: Socket) {
+    private fun atender(c: Socket, remoto: Boolean = false) {
         try {
             c.tcpNoDelay = true
             c.soTimeout = 120_000
@@ -188,11 +222,11 @@ class ServidorHttp(private val log: Log = Log("http")) {
                 }
                 val (ruta, query) = separarQuery(partes[1])
                 if (cab["upgrade"]?.lowercase() == "websocket") {
-                    websocket(c, ent, sal, Peticion("GET", ruta, query, cab, ByteArray(0), c.inetAddress.hostAddress ?: ""))
+                    websocket(c, ent, sal, Peticion("GET", ruta, query, cab, ByteArray(0), c.inetAddress.hostAddress ?: "").also { it.remoto = remoto })
                     return
                 }
                 val cuerpo = leerCuerpo(ent, cab)
-                val pet = Peticion(partes[0].uppercase(), ruta, query, cab, cuerpo, c.inetAddress.hostAddress ?: "")
+                val pet = Peticion(partes[0].uppercase(), ruta, query, cab, cuerpo, c.inetAddress.hostAddress ?: "").also { it.remoto = remoto }
                 val r = responder(pet)
                 escribir(sal, pet, r)
                 if (cab["connection"]?.lowercase() == "close") break
@@ -223,6 +257,8 @@ class ServidorHttp(private val log: Log = Log("http")) {
             if (algunMetodo) Respuesta.json(jo("detail" to "Method Not Allowed"), 405)
             else if (pet.ruta.startsWith("/api/")) Respuesta.json(jo("detail" to "Aún no disponible en la edición Kotlin"), 404)
             else Respuesta.json(jo("detail" to "Not Found"), 404)
+        } catch (e: RespuestaError) {
+            e.respuesta
         } catch (e: ErrorApi) {
             Respuesta.json(jo("detail" to e.message), e.codigo)
         } catch (e: IllegalArgumentException) {
@@ -244,8 +280,20 @@ class ServidorHttp(private val log: Log = Log("http")) {
         val cab = LinkedHashMap<String, String>()
         cab["Content-Type"] = r.tipo
         cab.putAll(r.cabeceras)
+        if (pet.remoto) { cab["X-Content-Type-Options"] = "nosniff"; cab["Referrer-Policy"] = "no-referrer"; cab["X-Frame-Options"] = "DENY"
+            if (!pet.ruta.startsWith("/static/")) cab["Cache-Control"] = "no-store" }
         if (r.fichero != null) {
             escribirFichero(sal, pet, r, cab)
+            return
+        }
+        if (r.flujo != null) {
+            val st = StringBuilder("HTTP/1.1 ${r.codigo} ${razon(r.codigo)}\r\n")
+            cab.forEach { (k, v) -> st.append("$k: $v\r\n") }
+            st.append("Cache-Control: no-cache\r\nTransfer-Encoding: chunked\r\n\r\n")
+            sal.write(st.toString().toByteArray()); sal.flush()
+            val f = Flujo(sal)
+            try { r.flujo.invoke(f) } catch (e: Exception) { try { f.linea(jo("t" to "fin", "error" to (e.message ?: e.javaClass.simpleName))) } catch (_: Exception) {} }
+            f.cerrar()
             return
         }
         val comprimible = r.tipo.startsWith("text/") || r.tipo.contains("javascript") || r.tipo.contains("json") || r.tipo.contains("svg")
@@ -306,7 +354,7 @@ class ServidorHttp(private val log: Log = Log("http")) {
     // ---------------------------------------------------------------- WebSocket
     private fun websocket(c: Socket, ent: InputStream, sal: OutputStream, pet: Peticion) {
         val clave = pet.cabeceras["sec-websocket-key"] ?: return
-        try { antes(pet) } catch (e: ErrorApi) {
+        try { antes(pet) } catch (e: Exception) {
             sal.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".toByteArray()); return
         }
         val acepta = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
@@ -316,6 +364,7 @@ class ServidorHttp(private val log: Log = Log("http")) {
         sal.flush()
         c.soTimeout = 0
         val ws = ConexionWs(c, sal)
+        ws.dispositivo = pet.dispositivo
         sockets.add(ws)
         try {
             alAbrirWs(ws)
@@ -346,6 +395,7 @@ class ServidorHttp(private val log: Log = Log("http")) {
         } finally {
             sockets.remove(ws)
             ws.cerrar()
+            try { alCerrarWs(ws) } catch (_: Exception) {}
         }
     }
 

@@ -1,5 +1,67 @@
 # Cambios
 
+## Agente IA 4.8.0: app Kotlin completa, Efesto en Herrero y avatares más a mano (2026-12-28)
+
+### App Android en Kotlin (fase 4: ya no queda nada pendiente)
+
+- **Mundo** en Kotlin: las mismas fuentes públicas por categoría y país (sismos, fenómenos naturales, incendios,
+  vuelos, satélites, lanzamientos, tiempo, radio, fauna, mercados...), su resumen, su base de datos y sus herramientas
+  para los agentes.
+- **Terminal IA** sobre Termux: sesiones con carpeta y variables que se conservan, salida en directo, procesos en
+  segundo plano, ficheros con deshacer, búsqueda, tareas, AGENTS.md, modo plan y código en Python, JavaScript o HTML.
+- **Instaladores sin conexión**: el catálogo de la Release se descarga una vez (con SHA256 y reanudación), se importa
+  y se reparte a los demás equipos por la red local desde el móvil (incluida la propia APK Kotlin).
+- **Red**: LAN virtual cifrada **compatible con el escritorio** (mismo scrypt + AES-256-GCM e invitación `NEXUS1:`):
+  chat, ping, inferencia y agentes remotos, memoria y herramientas compartidas. **Acceso remoto HTTPS** (TLS 1.3,
+  certificado ECDSA P-256 propio anclado por huella) con dispositivos emparejados por código, UPnP, asistente del
+  router y comprobación desde internet. La red local (otros dispositivos de casa con la clave de red) se activa desde
+  la app. La VPN WireGuard sigue siendo del escritorio: el panel lo explica.
+- **Dispositivos**: luces NexusLED (búsqueda en la red, control y estado en directo por UDP), reloj, modos (normal,
+  manos libres, silencio, concentración, rendimiento, ahorro, noche) y vista previa del Pico W. Grabar firmware por USB
+  sigue siendo del escritorio.
+- **MCP en los dos sentidos**: servidor `POST /mcp` con las herramientas de la app y cliente de servidores MCP externos
+  (los de orden se arrancan dentro de Termux; los de URL van por la red).
+- **Herramientas propuestas por los agentes** (Forjador): mismo formato que el escritorio (`TOOL` y `run(args, ctx)`),
+  se prueban y se aprueban en HERRAMIENTAS y se ejecutan con el Python de Termux, dentro del sandbox. Se comparten por
+  la LAN virtual entre PC y móvil.
+- Se encienden los agentes Artista, Forjador, Profesor y Herrero, que en la 4.7 esperaban su fase.
+
+### Avatares animados, más a mano
+
+- La 4.7.0 traía los avatares animados por agente, pero asignarlos y crearlos pedía el modo administrador, así que
+  en modo usuario no se veía cómo poner un avatar a cada agente, y el chat seguía con la geisha. Ahora:
+  - cualquier usuario asigna, crea, importa y retoca avatares (solo importar desde una carpeta del equipo pide
+    administrador);
+  - el chat muestra por defecto el avatar animado del agente que contesta (una vez; si elegiste grafo o modelo propio,
+    se respeta);
+  - accesos directos: botón **AVATAR** y miniatura en cada agente (pestaña AGENTES), **AVATARES DE LOS AGENTES** en
+    el salón y en *Ajustes > Avatar*, y **Asignar a** dentro del editor de cada avatar.
+
+### Efesto en la pestaña Herrero
+
+- La pestaña **HERRERO** lleva dentro **Efesto 4.4.0** (la última versión del proyecto Herrero,
+  https://github.com/josebamuro/herrero): su motor nativo (Dart compilado, el mismo de la app Efesto) entiende la
+  petición, enseña **«Lo que he entendido»** con el origen de cada dato y deja corregir la ficha, y calcula **13
+  tipologías** (nave, marquesina/porche/pérgola, entreplanta, escalera, pasarela, barandilla, cubierta de cerchas,
+  torre o bancada, estantería de carga, cancela, valla, pórtico de polipasto y poste).
+- Resultado por pestañas: resumen, cálculo (aprovechamiento η), despiece, **optimizador de corte** (barras de 12 y 6 m,
+  retales y merma), chapas y tornillería, soldadura, montaje, **presupuesto** con la base de precios de Efesto,
+  normativa y ficheros: **proyecto en PDF**, **planos CAD A3** (color y plotter), **DXF 2D**, **modelo 3D en DXF y
+  SketchUp 2017 (.dae)**, **render 3D con sombras**, isométrica, despiece y presupuesto en CSV, memoria de cálculo y
+  **apartados por destinatario** (resumen, cálculo, materiales, fabricación, soldadura, montaje, planos y presupuesto).
+- **Proyectos de Efesto** (guardar con cliente y obra, abrir, borrar) y **prontuario de 37 series de perfiles**. La
+  pestaña usa la carpeta de datos de la app Efesto del equipo: proyectos y base de precios son los mismos.
+- En Windows y Linux viene además la **app completa de Efesto** (botón *ABRIR EFESTO COMPLETO*): editor gráfico 2D/3D,
+  importar planos y croquis, facturas y tarifas, distribuidores cercanos y foto con IA.
+- El **agente Herrero** calcula con Efesto (deja PDF, planos, DXF, SketchUp, render, CSV y memoria en
+  `outputs/herrero/`); el motor clásico sigue de respaldo y a petición (`motor: clasico`).
+- Si hay clave de FreeLLMAPI, Efesto la usa como endpoint de IA para entender mejor la petición.
+- **Android**: el mismo motor va dentro de la APK autónoma y de la **app Kotlin** (snapshot AOT de Dart para ARM64 con
+  la glibc de Termux, unos 18 MB): en la app Kotlin la pestaña Herrero y el agente Herrero dejan de estar pendientes.
+  No se reescribe en Kotlin: el cálculo ya tarda 7-9 ms y Kotlin no lo mejoraría (ver docs/HERRERO.md).
+- Empaquetado: `packaging/fetch_efesto.py` (Release de Efesto en Windows y Linux; compilado del código en macOS y
+  Android); la prueba de humo de cada instalador arranca Efesto y calcula una nave con su PDF.
+
 ## Agente IA 4.7.0: avatares animados por agente y app Kotlin con RAG, medios, oficina y bolsa (2026-12-27)
 
 ### App Android en Kotlin (fases 2 y 3)
@@ -15,7 +77,6 @@
   valoración DCF, cribas, alertas, expedientes y verificación de cifras, con las mismas herramientas de los agentes.
 - **Avatares animados** también en la app Kotlin: los retratos y sus clips se dibujan en SVG animado (sin ffmpeg ni
   Pillow), los avatares de imagen se animan sobre la propia imagen y los paquetes Muse se importan y exportan igual.
-- Queda para la 4.8.0 (fase 4): Mundo, Herrero, Terminal IA, instaladores, red cooperativa, VPN y escritorio remoto.
 
 ### Avatares animados por agente
 

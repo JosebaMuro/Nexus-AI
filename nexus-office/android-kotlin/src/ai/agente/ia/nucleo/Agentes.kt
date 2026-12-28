@@ -65,7 +65,12 @@ class Agentes(private val n: Nucleo) {
         val lista = n.recursoJson("datos/agentes.json") as? JSONArray ?: return
         for (a in lista.objetos()) {
             val f = File(dir, "${a.optString("id")}.json")
-            if (!f.exists()) escribirAtomico(f, a.toString(1))
+            if (!f.exists()) { escribirAtomico(f, a.toString(1)); continue }
+            // agente que estaba apagado a la espera de su fase y que esta version ya trae: se enciende
+            if (!a.has("pendiente_fase")) try {
+                val viejo = JSONObject(f.readText())
+                if (viejo.has("pendiente_fase")) { viejo.remove("pendiente_fase"); viejo.put("enabled", true); escribirAtomico(f, viejo.toString(1)) }
+            } catch (_: Exception) {}
         }
     }
 
@@ -179,6 +184,9 @@ class Agentes(private val n: Nucleo) {
         val msgs = mutableListOf(jo("role" to "system", "content" to sistema(a, info, hs, !nativas)))
         if (vivo) msgs[0].put("content", msgs[0].getString("content") + "\n\nConversacion EN VIVO por voz: lo que digas se leera en voz alta. Responde como al " +
             "hablar: 1-3 frases cortas y naturales, sin Markdown, listas, tablas, enlaces ni emojis. Si hace falta mas detalle, ofrece ampliarlo.")
+        if (hs.any { it.nombre.startsWith("terminal_") } && listaTextos(a.opt("tools")) != listOf("*"))
+            try { msgs[0].put("content", msgs[0].getString("content") + "\n\n" + n.terminal.contexto(sesion.ifEmpty { "agente" })) } catch (_: Exception) {}
+        try { n.mundo.contextoPara(texto).takeIf { it.isNotEmpty() }?.let { msgs[0].put("content", msgs[0].getString("content") + "\n\n" + it) } } catch (_: Exception) {}
         if (guardar) {
             for (m in n.memoria.historial(sesion, 12)) if (m.txt("role") in setOf("user", "assistant") && m.txt("content").isNotEmpty())
                 msgs.add(jo("role" to m.txt("role"), "content" to m.txt("content").take(3000)))

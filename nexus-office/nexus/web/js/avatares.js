@@ -34,7 +34,7 @@
       const a = porId(ag.avatar) || {};
       return `<div class="avm-ag"><div class="th" data-hover="${esc(a.estados ? a.estados.idle : "")}" data-still="${esc(a.imagen || "")}">${medio("", a.imagen)}</div>
         <b style="color:${esc(ag.color)}">${esc(ag.icono)} ${esc(ag.nombre)}</b>
-        <select class="input admin-only" data-asig="${esc(ag.id)}">${opciones(ag.avatar)}</select>
+        <select class="input" data-asig="${esc(ag.id)}">${opciones(ag.avatar)}</select>
         <button class="btn sm" data-editar="${esc(ag.avatar)}">EDITAR</button></div>`;
     }).join("");
     $("#avm-ia").innerHTML = opciones(d.ia, "El del agente que contesta");
@@ -84,17 +84,18 @@
         <p class="muted" style="font-size:.75rem;margin:8px 0 0">${usado ? `Lo usa: <b>${usado}</b>. ` : ""}${a.origen === "imagen" || a.cara ? "En el salón y en los despachos se le ve con esta cara y los colores de la imagen." : "En el salón y en los despachos se le ve con este mismo aspecto."}</p>
       </div>
       <div class="col" style="gap:10px">
-        <div class="row admin-only"><input class="input" id="avm-nombre" value="${esc(a.nombre)}" maxlength="60" style="flex:1"><button class="btn sm" id="avm-renombrar">RENOMBRAR</button></div>
+        <div class="row" style="flex-wrap:wrap"><span class="muted">Asignar a</span><select class="input" id="avm-para" style="width:auto;flex:1">${d.agentes.map((ag) => `<option value="agente:${esc(ag.id)}" ${ag.avatar === a.id || a.agente === ag.id ? "selected" : ""}>${esc(ag.nombre)}</option>`).join("")}<option value="ia">La IA en el chat (todos)</option><option value="yo">Tu personaje</option></select><button class="btn sm primary" id="avm-asignar">ASIGNAR</button></div>
+        <div class="row"><input class="input" id="avm-nombre" value="${esc(a.nombre)}" maxlength="60" style="flex:1"><button class="btn sm" id="avm-renombrar">RENOMBRAR</button></div>
         ${Object.keys(asp).length ? `<div><h3 style="margin:0 0 6px">Aspecto <span class="sub">${a.origen === "imagen" || a.cara ? "colores sacados de la imagen" : "se redibuja con cada cambio"}</span></h3>
-          <div class="avm-form admin-only">
+          <div class="avm-form">
             <label>Sexo<select class="input" data-asp="sexo"><option value="mujer" ${asp.sexo === "mujer" ? "selected" : ""}>Mujer</option><option value="hombre" ${asp.sexo === "hombre" ? "selected" : ""}>Hombre</option></select></label>
             <label>Peinado<select class="input" data-asp="peinado">${PEINADOS.map((n, i) => `<option value="${i}" ${+asp.peinado === i ? "selected" : ""}>${n}</option>`).join("")}</select></label>
             <label>Ropa<select class="input" data-asp="conjunto">${d.conjuntos.map((c) => `<option ${asp.conjunto === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
             ${col("piel", "Piel")}${col("pelo", "Pelo")}${col("ropa", "Color de la ropa")}${col("pantalon", "Pantalón")}${col("ojos", "Ojos")}${col("fondo", "Fondo")}
             ${chk("gafas", "Gafas")}${chk("barba", "Barba")}${chk("pendientes", "Pendientes")}${chk("corbata", "Corbata")}
           </div>
-          <div class="row admin-only" style="margin-top:6px"><button class="btn sm primary" id="avm-aspecto">APLICAR ASPECTO</button></div></div>` : ""}
-        <div class="row admin-only" style="flex-wrap:wrap"><button class="btn sm" id="avm-imagen">${a.imagen ? "CAMBIAR IMAGEN" : "PONER IMAGEN"}</button><input type="file" id="avm-imagen-f" accept="image/*" hidden>
+          <div class="row" style="margin-top:6px"><button class="btn sm primary" id="avm-aspecto">APLICAR ASPECTO</button></div></div>` : ""}
+        <div class="row" style="flex-wrap:wrap"><button class="btn sm" id="avm-imagen">${a.imagen ? "CAMBIAR IMAGEN" : "PONER IMAGEN"}</button><input type="file" id="avm-imagen-f" accept="image/*" hidden>
           ${a.origen === "imagen" || a.cara ? `<button class="btn sm" id="avm-marcar" title="Pulsa el ojo izquierdo, el derecho y la boca para que parpadee y hable">MARCAR OJOS Y BOCA</button>` : ""}
           ${a.origen !== "paquete" ? `<button class="btn sm" id="avm-rehacer">REHACER ANIMACIONES</button>` : ""}</div>
         <div><h3 style="margin:0 0 6px">Clips por estado <span class="sub">los que faltan usan otro de respaldo</span></h3>
@@ -102,15 +103,16 @@
             const propio = a.propios.includes(e), osc = a.oscuros.includes(e);
             const resp = d.respaldo[e] ? `usa el de «${esc(d.etiquetas[d.respaldo[e]])}»` : "";
             return `<tr><td>${esc(d.etiquetas[e])}</td><td class="muted">${propio ? "clip propio" : a.origen !== "paquete" ? "generado" : resp}${osc ? " · oscuro" : ""}</td>
-              <td class="admin-only" style="white-space:nowrap"><button class="btn sm" data-subir="${e}">SUBIR</button>${propio ? ` <button class="btn sm danger" data-quitar="${e}">✕</button>` : ""}</td></tr>`;
+              <td style="white-space:nowrap"><button class="btn sm" data-subir="${e}">SUBIR</button>${propio ? ` <button class="btn sm danger" data-quitar="${e}">✕</button>` : ""}</td></tr>`;
           }).join("")}</table><input type="file" id="avm-clip-f" accept="video/mp4,video/webm,image/gif,image/webp" hidden></div>
         <div class="row" style="flex-wrap:wrap"><a class="btn sm" href="/api/avatares-animados/${encodeURIComponent(a.id)}/exportar" download>EXPORTAR (.zip Muse)</a>
-          <button class="btn sm danger admin-only" id="avm-borrar">${a.origen === "agente" ? "VOLVER AL ORIGINAL" : "BORRAR"}</button></div>
+          <button class="btn sm danger" id="avm-borrar">${a.origen === "agente" ? "VOLVER AL ORIGINAL" : "BORRAR"}</button></div>
       </div>`;
     reproducir();
     $$("#avm-estados button").forEach((b) => (b.onclick = () => { S.estado = b.dataset.est; reproducir(); }));
     const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = guard(fn); };
     const tras = async (d2, msg) => { pintar(d2); S.ed = porId(a.id) || S.ed; if (porId(a.id)) editor(); else $("#avm-dialog").close(); refrescarEscenas(); if (msg) toast(msg); };
+    on("#avm-asignar", async () => tras(await api("/api/avatares-animados/asignar", { body: { avatar: a.id, quien: $("#avm-para").value } }), "Avatar asignado"));
     on("#avm-renombrar", async () => tras(await api(`/api/avatares-animados/${a.id}`, { body: { nombre: $("#avm-nombre").value } }), "Renombrado"));
     on("#avm-aspecto", async () => {
       const asp2 = {};
@@ -212,6 +214,23 @@
     destroy() { clearTimeout(this.once); this.el.remove(); }
   }
   window.NexusMuse = { create: (wrap) => new MuseAvatar(wrap) };
+
+  /* desde la pestaña AGENTES: miniatura del avatar de cada agente y abrir el suyo para cambiarlo */
+  window.NexusAvatares = {
+    async miniaturas() {
+      const d = await api("/api/avatares-animados"); S.d = d;
+      for (const ag of d.agentes) {
+        const a = porId(ag.avatar), im = $(`img[data-agav="${CSS.escape(ag.id)}"]`);
+        if (im && a && a.imagen) im.src = a.imagen;
+      }
+    },
+    async agente(id) {
+      UI().go("avatares");
+      await cargar();
+      const ag = S.d.agentes.find((x) => x.id === id);
+      if (ag) abrir(ag.avatar);
+    },
+  };
 
   /* ------------------------------------------------------------ registro */
   function registrar() {

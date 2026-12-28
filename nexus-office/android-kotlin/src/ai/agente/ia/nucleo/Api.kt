@@ -11,7 +11,6 @@ import java.io.File
  */
 class Api(private val n: Nucleo) {
     private val log = Log("api")
-    @Volatile private var estadoAvatar = jo("estado" to "idle", "nivel" to null, "t" to 0)
     /** Modelos GGUF de texto instalados con su motor y la mejor velocidad medida (vista SISTEMA). */
     private fun modelosMotor(): List<JSONObject> {
         val activo = n.modelos.activo("llm")?.optString("id")
@@ -28,8 +27,10 @@ class Api(private val n: Nucleo) {
     private fun admin(p: Peticion) { if (!p.admin) falla(403, "Requiere modo administrador") }
 
     fun registrar(s: ServidorHttp) {
-        s.antes = { p ->
+        s.antes = antes@{ p ->
             p.admin = n.tokenValido(p.cabeceras["x-admin-token"])
+            // puerto de acceso remoto: todo exige un dispositivo emparejado, venga de donde venga
+            if (p.remoto) { n.remoto.puerta(p); return@antes }
             // red local: igual que la Python, fuera del propio movil hace falta la clave de red
             if (p.cliente !in locales && p.ruta.startsWith("/api/") && p.ruta != "/api/ping") {
                 val clave = p.cabeceras["x-nexus-key"] ?: p.q("key").ifEmpty { Regex("nexus_key=([^;]+)").find(p.cabeceras["cookie"] ?: "")?.groupValues?.get(1) ?: "" }
@@ -44,7 +45,13 @@ class Api(private val n: Nucleo) {
         modelos(s)
         hardware(s)
         termux(s)
+        n.coop.registrar(s)
+        n.remoto.registrar(s)
+        n.dispositivos.registrar(s)
+        n.mcp.registrar(s, locales)
+        n.propuestas.registrar(s)
         pendientes(s)
+        n.efesto.rutas(s)
         websocket(s)
     }
 
@@ -93,7 +100,7 @@ class Api(private val n: Nucleo) {
                 "rag" to n.rag.estadisticas(), "tuning" to JSONArray(),
                 "assist" to jo("embedder" to "lexico", "semantic" to false, "last" to JSONObject()),
                 "coop" to jo("running" to false, "peers" to 0, "vip" to ""),
-                "pending_approvals" to n.supervisor.listaPendientes().length(), "pending_proposals" to 0,
+                "pending_approvals" to n.supervisor.listaPendientes().length(), "pending_proposals" to n.propuestas.lista("pendiente").size,
                 "suggest_smaller_model" to (n.hardware.consejoModelo() != null), "perfil_hw" to "Automático",
                 "termux" to n.termux.estado())
         }
@@ -120,7 +127,15 @@ class Api(private val n: Nucleo) {
         s.get("/api/monitor") { _ -> n.monitor.vivo() }
         s.get("/api/lan") { p ->
             if (p.cliente !in locales) falla(403, "Solo desde el propio equipo")
-            jo("key" to claveRed(), "listening_lan" to false, "port" to n.servidor.puerto, "urls" to JSONArray())
+            val enRed = n.config.texto("server.host", "127.0.0.1") !in listOf("127.0.0.1", "localhost")
+            jo("key" to claveRed(), "listening_lan" to enRed, "port" to n.servidor.puerto,
+                "urls" to JSONArray(Direcciones.overlay().sortedBy { it.optString("kind") != "lan" }.map { it.getString("ip") }.filter { !it.startsWith("169.254.") }
+                    .map { "http://$it:${n.servidor.puerto}/?key=${claveRed()}" }))
+        }
+        s.post("/api/lan/enable") { p ->
+            admin(p)
+            n.config.poner("server.host", if (p.json().optBoolean("enabled")) "0.0.0.0" else "127.0.0.1"); claveRed()
+            jo("host" to n.config.texto("server.host"), "restart_required" to true)
         }
         s.get("/api/service") { _ -> jo("kind" to "android", "registered" to "android", "supported" to true, "admin_os" to false, "port" to n.servidor.puerto) }
         s.get("/api/agentes/actividad") { _ -> jo("eventos" to n.actividades()) }
@@ -164,7 +179,6 @@ class Api(private val n: Nucleo) {
             jo("ok" to true)
         }
         s.get("/api/tools/audit") { p -> admin(p); n.supervisor.auditoria(p.qEnt("limit", 100)) }
-        s.get("/api/proposals") { _ -> JSONArray() }
     }
 
     // ------------------------------------------------------------ memoria y grafo
@@ -209,6 +223,9 @@ class Api(private val n: Nucleo) {
         n.salon.registrar(s)
         n.mesa.registrar(s)
         n.avatares.registrar(s)
+        n.mundo.registrar(s)
+        n.terminal.registrar(s)
+        n.instaladores.registrar(s)
     }
 
     // ------------------------------------------------------------ agentes
@@ -335,7 +352,7 @@ class Api(private val n: Nucleo) {
     private fun termux(s: ServidorHttp) {
         s.get("/api/termux") { _ -> n.termux.estado() }
         s.post("/api/termux/instalar") { _ ->
-            Thread({ try { n.termux.asegurar(); n.difundir(jo("type" to "termux", "estado" to "instalado")) } catch (e: Exception) {
+            Thread({ try { n.termux.asegurar(); n.propuestas.cargarTodas(); n.difundir(jo("type" to "termux", "estado" to "instalado")) } catch (e: Exception) {
                 log.error("Termux: ${e.message}"); n.difundir(jo("type" to "termux", "estado" to "error", "error" to e.message)) } }, "termux").start()
             jo("ok" to true)
         }
@@ -348,12 +365,6 @@ class Api(private val n: Nucleo) {
     // ------------------------------------------------------------ vistas de fases siguientes
     private fun pendientes(s: ServidorHttp) {
         // Lo que la interfaz pide sola al arrancar o al abrir las vistas que si estan portadas: respuestas vacias validas
-        s.get("/api/coop") { _ -> jo("running" to false, "node_id" to "", "name" to n.config.texto("user.assistant_name", "Agente IA"), "vip" to "", "network_id" to "",
-            "configured" to false, "listen" to false, "port" to 8766, "links" to JSONArray(), "outbound" to JSONObject(), "peers" to JSONArray(),
-            "chat" to JSONArray(), "addresses" to JSONArray(), "pendiente" to true) }
-        // estado del avatar para relojes y placas (fase 4): se guarda el ultimo para quien lo pida
-        s.post("/api/dispositivos/estado") { p -> estadoAvatar = jo("estado" to p.texto("estado", "idle"), "nivel" to p.campo("nivel"), "t" to ahora()); estadoAvatar }
-        s.get("/api/dispositivos/estado") { _ -> estadoAvatar }
         s.get("/api/downloads") { _ -> jo("folder" to File(n.plataforma.datos, "descargas").path, "host" to "android-arm64", "host_label" to "Android", "files" to JSONArray()) }
         s.get("/api/hw/perfiles") { _ -> jo("perfiles" to JSONArray(), "activo" to "auto", "gpu" to "", "gpus" to JSONArray(),
             "modelos" to JSONArray(n.modelos.lista().filter { it.optString("kind") == "llm" }.map { jo("id" to it.optString("id"), "name" to it.optString("name"), "size_gb" to redondeo(it.optDouble("size", 0.0) / 1073741824, 1)) }),
@@ -399,7 +410,6 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("herrero" to 4, "mundo" to 4, "terminal" to 4,
-            "devices" to 4, "net" to 4, "instaladores" to 4)
+        val PENDIENTE = JSONObject()   // la 4.8.0 completa la edicion Kotlin: no queda ninguna vista pendiente
     }
 }

@@ -1319,12 +1319,15 @@
   loaders.agents = async () => {
     await loadAgents(); officePanel().catch((e) => toast(e.message, true)); const tools = (await api("/api/tools")).tools;
     $("#agents-grid").innerHTML = S.agents.map((a) => `<div class="panel agent-card" style="--c:${a.color}"><div class="glow"></div>
-      <div class="row"><div class="ico">${esc(a.icon)}</div><div style="flex:1"><div class="t" style="font:700 14px var(--font-hud);letter-spacing:.1em">${esc(a.name)}</div><div class="muted mono">${esc(a.id)} · ${esc(a.model)}</div></div>${a.enabled ? "" : '<span class="tag bad">off</span>'}</div>
+      <div class="row"><img class="ag-av" data-agav="${esc(a.id)}" alt="" title="Su avatar animado: pulsa para cambiarlo"><div class="ico">${esc(a.icon)}</div><div style="flex:1"><div class="t" style="font:700 14px var(--font-hud);letter-spacing:.1em">${esc(a.name)}</div><div class="muted mono">${esc(a.id)} · ${esc(a.model)}</div></div>${a.enabled ? "" : '<span class="tag bad">off</span>'}</div>
       <p class="muted">${esc(a.description)}</p>
       <div class="row">${(a.tools[0] === "*" ? ["todas"] : a.tools).slice(0, 7).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
       <div class="row" style="margin-top:8px">${a.keywords.slice(0, 6).map((k) => `<span class="tag accent">${esc(k)}</span>`).join("")}</div>
-      <div class="row admin-only" style="margin-top:12px"><button class="btn sm" data-edit="${a.id}">EDITAR</button></div></div>`).join("");
+      <div class="row" style="margin-top:12px"><button class="btn sm" data-agavatar="${esc(a.id)}">AVATAR</button><button class="btn sm admin-only" data-edit="${a.id}">EDITAR</button></div></div>`).join("");
     $$("[data-edit]").forEach((b) => (b.onclick = () => editAgent(S.agents.find((a) => a.id === b.dataset.edit), tools)));
+    // avatar animado de cada agente (pestaña AVATARES): miniatura y boton para cambiarlo
+    $$("[data-agavatar], [data-agav]").forEach((b) => (b.onclick = () => window.NexusAvatares && NexusAvatares.agente(b.dataset.agavatar || b.dataset.agav)));
+    if (window.NexusAvatares) NexusAvatares.miniaturas().catch(() => {});
     $("#agent-new").onclick = () => editAgent({ id: "", name: "", description: "", system_prompt: "Eres un agente especialista de {assistant_name}.", model: "default", temperature: 0.7, max_tokens: null, tools: [], memory: true, can_delegate_to: [], keywords: [], specialty: "", color: "#00f0ff", icon: "◆", enabled: true, sexo: "" }, tools);
   };
   function editAgent(a, tools) {
@@ -1869,7 +1872,7 @@
           <button data-av="muse"><span class="e">🎭</span>Avatar animado<br><small>el del agente que contesta</small></button>
         </div>
         <div class="row" style="margin-top:8px"><span class="muted mono" style="flex:1">${u.avatar_model ? esc(u.avatar_model.split("/").pop()) : "sin modelo propio"}</span>
-          <button class="btn sm primary" id="av-lib">AVATARES 3D GRATIS</button><button class="btn sm" id="av-upload">SUBIR MODELO 3D</button><input type="file" id="av-file" accept=".glb,.gltf,.vrm" hidden></div>
+          <button class="btn sm primary" id="av-agentes" onclick="NexusUI.go('avatares')">AVATARES DE LOS AGENTES</button><button class="btn sm" id="av-lib">AVATARES 3D GRATIS</button><button class="btn sm" id="av-upload">SUBIR MODELO 3D</button><input type="file" id="av-file" accept=".glb,.gltf,.vrm" hidden></div>
         <div class="muted" style="font-size:.75rem;margin-top:4px">Doble clic en el avatar: cuerpo entero o busto.</div>
         <div class="row" style="margin-top:6px"><input class="input" id="av-skf" type="password" placeholder="Clave de API de Sketchfab (opcional, para descargar de Sketchfab)" style="flex:1;min-width:0"><button class="btn sm" id="av-skf-save">GUARDAR</button></div></div>`;
     $$("[data-av]").forEach((b) => { b.classList.toggle("on", (u.avatar_style || "geisha") === b.dataset.av);

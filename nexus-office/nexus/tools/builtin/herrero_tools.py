@@ -1,11 +1,82 @@
 """Herramientas de la oficina Herrero: proyecto completo de una estructura metalica (calculo, despiece, planos,
-soldaduras e imagen), consulta de perfiles y garganta de soldadura. El calculo es determinista y esta en
+soldaduras e imagen), consulta de perfiles y garganta de soldadura. El calculo es determinista: lo hace Efesto
+(nexus/efesto.py, la ultima version del proyecto Herrero) si viene en el paquete y, si no, el motor clasico de
 nexus/office/herrero*.py; el agente solo lo pide y lo explica."""
 from __future__ import annotations
+
+import re
+import time
+
+# tipos del motor clasico -> tipologias de Efesto
+_A_EFESTO = {"porche": "marquesina", "pergola": "marquesina", "nave": "nave", "entreplanta": "entreplanta",
+             "escalera": "escalera", "barandilla": "barandilla", "pasarela": "pasarela", "cercha": "cercha",
+             "torre": "torre", "estanteria": "estanteria", "cancela": "cancela", "valla": "valla",
+             "portico": "portico", "poste": "poste"}
+
+
+def _efesto(ctx):
+    s = ctx.services if ctx else None
+    ef = getattr(s, "efesto", None)
+    return ef if ef is not None and ef.instalado() else None
+
+
+def efesto_proyecto(args, ctx, ef=None):
+    """Proyecto con Efesto: entiende, calcula y deja los ficheros en outputs/herrero/efesto-<id>/."""
+    from ... import efesto as E
+    from ... import paths
+    ef = ef or _efesto(ctx)
+    if ef is None:
+        return {"error": "Efesto no viene en este paquete"}
+    cambios = {}
+    for k, campo in (("largo", "length"), ("ancho", "width"), ("alto", "height")):
+        if args.get(k) not in (None, ""):
+            cambios[campo] = float(args[k])
+    if args.get("acero") not in (None, ""):
+        a = str(args["acero"]).upper()
+        cambios["grade"] = {"S235": "S235JR", "S275": "S275JR", "S355": "S355J2"}.get(a, str(args["acero"]))
+    for k, campo in (("acabado", "finish"), ("cubierta", "roofing"), ("ubicacion", "city"),
+                     ("uso", "use")):
+        if args.get(k) not in (None, ""):
+            cambios[campo] = str(args[k])
+    tipo = _A_EFESTO.get(str(args.get("tipo") or "").lower(), "")
+    r = ef.calcular(str(args.get("encargo") or ""), ia=bool(args.get("ia", False)), tipologia=tipo, cambios=cambios)
+    pid = "efesto-" + time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^a-z0-9]+", "", r.get("tipologia", ""))[:12]
+    carpeta = paths.outputs_dir() / "herrero" / pid
+    hechos = ef.guardar_ficheros(r, carpeta)
+    url = f"/outputs/herrero/{pid}"
+    ficheros = {n: f"{url}/{n}" for n in hechos}
+    if ctx and ctx.emit:
+        try:
+            ctx.emit({"type": "herrero", "id": pid, "ficheros": ficheros, "motor": "efesto"})
+        except Exception:  # noqa: BLE001
+            pass
+    res = r.get("resultado", {})
+    return {"id": pid, "motor": f"Efesto {ef.version().get('version', '')}".strip(), "resumen": E.resumen(r),
+            "ficha": [f"{x['etiqueta']}: {x['valor']} ({x['origen']})" for x in r.get("ficha", [])],
+            "notas": r.get("notas", []),
+            "despiece": [{k: d[k] for k in ("marca", "ud", "perfil", "longitud_mm", "kg")} for d in res.get("despiece", [])][:60],
+            "soldaduras": [{k: w[k] for k in ("union", "garganta_mm", "uniones", "total_m")} for w in res.get("soldaduras", [])],
+            "presupuesto_total": res.get("presupuesto", {}).get("total"),
+            "ficheros": ficheros,
+            "aviso": "Predimensionado orientativo (CTE DB-SE-A / EC3): la obra necesita proyecto y firma de un técnico "
+                     "competente y ejecución según EN 1090.",
+            "nota": "Planos CAD, DXF, SketchUp (.dae), render, memoria y presupuesto están en los enlaces y en la "
+                    "pestaña HERRERO (Efesto)."}
 
 
 def herrero_proyecto(args, ctx):
     from ...office import herrero
+    from ...efesto import EfestoError
+    ef = _efesto(ctx) if str(args.get("motor") or "").lower() not in ("clasico", "clásico") else None
+    if ef is not None:
+        try:
+            return efesto_proyecto(args, ctx, ef)
+        except EfestoError as e:
+            nota_efesto = f"Efesto no respondió ({e}); se usa el motor clásico."
+        else:
+            nota_efesto = ""
+    else:
+        nota_efesto = ""
     params = {k: args[k] for k in ("tipo", "largo", "ancho", "alto", "acero", "acabado", "cubierta", "uso", "forjado",
                                    "altitud", "zona_viento", "pendiente_pct", "desnivel") if args.get(k) not in (None, "")}
     r = herrero.proyecto(str(args.get("encargo") or ""), params, ctx.services if ctx else None,
@@ -19,7 +90,8 @@ def herrero_proyecto(args, ctx):
             "despiece": [{k: f[k] for k in ("marca", "cantidad", "perfil", "longitud_mm", "kg_total")} for f in r["despiece"]],
             "soldaduras": [{k: s[k] for k in ("union", "cantidad", "simbolo", "metros")} for s in r["soldaduras"]],
             "ficheros": r["ficheros"], "aviso": r["aviso"],
-            "nota": "Los planos, el PDF y la imagen están en la pestaña HERRERO y en los enlaces de ficheros."}
+            "nota": ("Los planos, el PDF y la imagen están en la pestaña HERRERO y en los enlaces de ficheros. "
+                     + nota_efesto).strip()}
 
 
 def herrero_perfil(args, ctx):
@@ -50,13 +122,16 @@ def herrero_soldadura(args, ctx):
                               bool(args.get("doble", True)))
 
 
-_TIPOS = ["porche", "pergola", "nave", "entreplanta", "escalera", "barandilla", "pasarela"]
+_TIPOS = ["porche", "pergola", "nave", "entreplanta", "escalera", "barandilla", "pasarela",
+          "cercha", "torre", "estanteria", "cancela", "valla", "portico", "poste"]
 TOOLS = [
     ({"name": "herrero_proyecto",
-      "description": "Oficina Herrero: a partir de un encargo de estructura metálica («porche de 6x4 m galvanizado», "
-                     "«entreplanta de 8x5 a 3 m para almacén», «escalera de 2,8 m»...) calcula cargas (CTE) y perfiles "
-                     "(Eurocódigo 3), y genera despiece, lista de corte, uniones soldadas ISO 2553, plano de montaje, "
-                     "vista isométrica, PDF e imagen realista. Devuelve el resumen y los enlaces",
+      "description": "Oficina Herrero (con Efesto si está incluido): a partir de un encargo de estructura metálica "
+                     "(«porche de 6x4 m galvanizado», «nave de 30x15 en Vitoria», «entreplanta de 8x5 a 3 m», "
+                     "«cancela corredera de 5 m», «cubierta de cerchas de 18 m»...) calcula cargas (CTE) y perfiles "
+                     "(Eurocódigo 3), y genera despiece, optimizador de corte, chapas y tornillería, soldaduras, "
+                     "planos CAD (PDF y DXF), modelo 3D para SketchUp, render, memoria y presupuesto. Devuelve el "
+                     "resumen y los enlaces. Tipos cercha, torre, estanteria, cancela, valla, portico y poste solo con Efesto",
       "parameters": {"type": "object", "properties": {
           "encargo": {"type": "string", "description": "lo que pide el cliente, con medidas"},
           "tipo": {"type": "string", "enum": _TIPOS, "description": "si no se deduce del encargo"},
@@ -69,7 +144,9 @@ TOOLS = [
           "forjado": {"type": "string", "enum": ["tramex", "chapa", "tablero", "colaborante"]},
           "altitud": {"type": "number", "description": "m sobre el nivel del mar (nieve)"},
           "zona_viento": {"type": "string", "enum": ["A", "B", "C"]},
-          "imagen_ia": {"type": "boolean", "default": True}},
+          "ubicacion": {"type": "string", "description": "población (nieve y viento; solo Efesto)"},
+          "imagen_ia": {"type": "boolean", "default": True},
+          "motor": {"type": "string", "enum": ["efesto", "clasico"], "description": "por defecto Efesto si está"}},
           "required": ["encargo"]},
       "risk": "low", "permissions": ["filesystem"], "timeout": 600}, herrero_proyecto),
     ({"name": "herrero_perfil",

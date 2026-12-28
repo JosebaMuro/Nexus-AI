@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 # agentes cuyas herramientas llegan en fases siguientes de la edicion Kotlin: se siembran apagados
-AGENTES_PENDIENTES = {"artista": 2, "forjador": 4, "herrero": 4, "profesor": 4}
+AGENTES_PENDIENTES: dict = {}   # desde la 4.8.0 todos los agentes funcionan en la app Kotlin
 PUERTO = 8781   # distinto de la app autonoma Python (8775) para que puedan convivir en el mismo movil
 
 
@@ -88,6 +88,10 @@ def main(destino: str) -> None:
     import shutil
     shutil.copyfile(RAIZ / "nexus" / "mundo" / "paises.json", d / "paises.json")   # contornos de Natural Earth
     print("  datos/paises.json")
+    shutil.copyfile(RAIZ / "nexus" / "devices" / "ciudades.json", d / "ciudades.json")   # ciudades para el tiempo de Mundo
+    print("  datos/ciudades.json")
+    shutil.copyfile(RAIZ / "nexus" / "remote" / "pair.html", d / "pair.html")   # pagina de emparejamiento del acceso remoto
+    print("  datos/pair.html")
 
 
 if __name__ == "__main__":

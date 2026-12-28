@@ -27,6 +27,9 @@
   async function cargar() {
     const d = await api("/api/herrero");
     H.info = d;
+    // edicion Kotlin: no hay motor clasico, solo Efesto (efesto.js)
+    window.__hrSinClasico = d.clasico === false;
+    if (window.__hrSinClasico) { $("#hr-clasico").style.display = "none"; $("#hr-lista").closest(".panel").style.display = "none"; }
     $("#hr-aviso").textContent = d.aviso;
     $("#hr-motor").textContent = d.imagen_ia ? "· motor de imagen listo" : "· sin modelo de imagen: se hace un render de la geometría";
     if (!$("#hr-tipo").childElementCount) {

@@ -1,5 +1,9 @@
 # Oficina Herrero: estructuras metálicas
 
+> **Desde la 4.8 la pestaña usa Efesto**, la última versión del proyecto Herrero (ver [Efesto](#efesto-la-última-versión-del-proyecto-herrero)).
+> Lo que sigue a continuación describe también el **motor clásico**, que queda de respaldo cuando el paquete no trae
+> Efesto y a petición del agente (`motor: clasico`).
+
 La pestaña **HERRERO** (y el agente *Herrero*) es una oficina técnica de cerrajería y estructuras metálicas en
 pequeño. Le describes la estructura con sus medidas, por ejemplo:
 
@@ -115,3 +119,80 @@ Rutas: ver [API](API.md#oficina-herrero-43).
 - Uniones atornilladas y nudos rígidos de nave con su descripción, sin cálculo de la tornillería del nudo.
 - La nieve por altitud es una envolvente; el viento usa un coeficiente de exposición de entorno rural llano.
 - No da precios: el peso y las barras sirven para pedir presupuesto al almacén.
+
+
+## Efesto: la última versión del proyecto Herrero
+
+[Efesto](https://github.com/josebamuro/herrero) es la app de Joseba de oficina técnica de estructuras metálicas (Dart y
+Flutter, para Android, iPhone, Windows y Linux). Desde la 4.8 viene dentro de Agente IA y la pestaña **HERRERO** la usa
+por defecto (interruptor *Usar Efesto*).
+
+### Qué añade sobre el motor clásico
+
+| Función | Motor clásico | Efesto |
+|---|---|---|
+| Tipologías | 7 | 13 (más cubierta de cerchas, torre o bancada, estantería de carga, cancela, valla, pórtico de polipasto y poste) |
+| Entender la petición | reglas | reglas, diccionario y, si hay endpoint, IA; ficha «Lo que he entendido» con el origen de cada dato y corrección dato a dato |
+| Perfiles | IPE, HEA, HEB, UPN, tubos, macizos y angulares | 37 series (inoxidable y aluminio incluidos) y prontuario |
+| Corte | barras de 6 o 12 m | optimizador con plan por barra, retales útiles y merma de sierra |
+| Uniones | soldaduras | chapas, tornillería y pernos, soldaduras con consumible, proceso y posición |
+| Planos | plano de montaje A3 en SVG y PDF | planos CAD A3 (cajetín ISO 7200, acotación, detalles de uniones ISO 2553) en PDF color y plotter y en DXF |
+| 3D | isométrica e imagen | isométrica, render 3D con z-buffer y sombras, modelo 3D en DXF y SketchUp 2017 (.dae) |
+| Documentos | PDF de 3 hojas y CSV | proyecto completo, memoria de cálculo y apartados por destinatario (taller, soldador, montador, cliente…) |
+| Presupuesto | no | materiales (barras del plan de corte, chapa, tornillería, cerramientos), fabricación, soldadura, acabados, montaje, margen e IVA; cada precio dice de dónde sale y los que faltan salen *sin precio* |
+| Proyectos | lista | guardar con cliente y obra, abrir y borrar; los mismos que la app Efesto del equipo |
+| Solo en la app completa | — | editor gráfico 2D/3D, importar planos y croquis (OCR y visión), facturas y tarifas, distribuidores cercanos y foto con IA |
+
+### Cómo va dentro
+
+- `bundled/runtimes/efesto/` lleva `herrero-tui` (el servidor de Efesto, Dart compilado sin Flutter) y, en Windows y
+  Linux, la app completa (`herrero.exe` / `herrero`). `nexus/efesto.py` lo arranca la primera vez que se abre la
+  pestaña o lo pide el agente, **solo en 127.0.0.1** y con una clave aleatoria; `server/rutas_herrero.py` le pasa las
+  peticiones en `/api/herrero/efesto/...` (ver [API](API.md#efesto-48)).
+- Datos: la carpeta de la app Efesto del equipo (`%APPDATA%\es.herrero\herrero\datos`,
+  `~/.local/share/es.herrero.herrero/datos`, `~/Library/Application Support/es.herrero.herrero/datos`), así la pestaña
+  y la app completa comparten proyectos, base de precios y tarifas del taller. `efesto.datos` en la configuración la
+  cambia. Los ajustes propios del servidor (endpoint de IA) van en `<datos de Agente IA>/efesto/tui.json` y no tocan
+  los de un Efesto instalado aparte.
+- IA: si FreeLLMAPI tiene clave, se le pasa a Efesto como endpoint compatible con OpenAI (`efesto.ia: false` lo
+  apaga); sin ella entiende con reglas y diccionario. Los modelos locales de Efesto (si se bajaron en su app) también
+  valen.
+- Precios: los presupuestos salen de la base de precios de Efesto. Se rellena en la app completa (*Precios*: facturas,
+  tarifas, webs de distribuidores y precios a mano); las partidas sin precio no suman y se dicen.
+- Si Efesto no viene en el paquete, no arranca o se apaga (`efesto.activo: false`), la pestaña y el agente usan el
+  motor clásico.
+
+### Android y la app Kotlin
+
+El ejecutable de Dart de Linux ARM64 no se puede lanzar tal cual en Android (enlaza con glibc y Android usa bionic).
+La APK lleva, con nombres `lib*.so` para que Android los deje ejecutar desde las bibliotecas nativas:
+
+| Fichero | Qué es |
+|---|---|
+| `libefesto-ld.so` | cargador de glibc de Termux (`termux-glibc`, parcheada para el filtro seccomp de Android) |
+| `libefesto-glibc-*.so` | libc, libm, libdl, libpthread, librt, libresolv y libnss_files |
+| `libefesto-run.so` | `dartaotruntime` del SDK de Dart para Linux ARM64 |
+| `libefesto-aot.so` | snapshot AOT de `herrero-tui` compilado para Linux ARM64 |
+| `libefesto-font-*.so` | Roboto para los PDF |
+
+Se lanza `libefesto-ld.so --library-path <glibc> libefesto-run.so libefesto-aot.so --servidor ...` (un ejecutable de
+Dart lanzado por el cargador no encuentra su snapshot; por eso va como snapshot aparte). Lo hacen `nexus/efesto.py`
+en la APK autónoma y `Efesto.kt` en la app Kotlin, con los datos en `<datos>/efesto/`. En el móvil no hay app completa
+de Efesto: todo va en la pestaña.
+
+### ¿Reescribir Efesto en Kotlin?
+
+Se midió antes de decidir (PC de 4 núcleos, nave de 30 × 15 m):
+
+| Paso | Tiempo |
+|---|---|
+| Cálculo completo de Efesto (ficha, diseño, comprobaciones, corte, presupuesto), con la petición HTTP | 7-9 ms |
+| Planos A3 en PDF / DXF / SketchUp | 12 ms / 10 ms / 44 ms |
+| Render 3D en PNG (z-buffer por software) | 650 ms |
+| Proyecto completo en PDF (con el render dentro) | 950 ms |
+| Motor clásico en Python: cálculo / proyecto con PDF, SVG e imagen | < 1 ms / 0,5-0,7 s (hace mucho menos) |
+
+Efesto ya es código máquina (Dart AOT), igual que lo sería Kotlin compilado por ART: reescribir unas 30 000 líneas no
+haría más rápido el cálculo (que ya es instantáneo) y dejaría dos copias que se separarían con cada versión de Efesto.
+Lo único que pesa es el render por software; si en el móvil hiciera falta más rapidez, lo que compensaría es dibujar
+solo el render con la GPU de Android desde Kotlin, no portar el motor.

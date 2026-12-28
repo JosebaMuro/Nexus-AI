@@ -8,6 +8,8 @@ name: Instaladores de Agente IA, edicion Python (construir y probar)
 # El .exe de x64 pasa de 3 GB sin comprimir: build.py usa entonces LZMA no solida (la solida de makensis no llega).
 # Junto a llama-cpp-python van Jinja2 y MarkupSafe (se instala con --no-deps).
 # Desde 4.4 cada paquete lleva FreeLLMAPI (Node.js + servidor) en bundled/runtimes/freellmapi.
+# Desde 4.8 cada paquete lleva Efesto (proyecto Herrero) en bundled/runtimes/efesto: en Windows y Linux, de la Release
+# de Efesto (app completa + herrero-tui); en macOS, herrero-tui compilado del codigo en un Mac (trabajo efesto-macos).
 # Desde 2.2 cada paquete lleva tambien firmware/ (luces, reloj y Pico W) y los ejemplos para importar.
 on:
   workflow_dispatch:
@@ -24,7 +26,36 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  # Efesto no publica app para macOS: herrero-tui se compila del codigo de su Release con el SDK de Dart en un Mac
+  efesto-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, os: macos-15 }
+          - { target: macos-x86_64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nexus-office
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compilar herrero-tui y probarlo
+        run: |
+          cd nexus-office
+          python -m pip install -q -r requirements.txt
+          python packaging/fetch_efesto.py --target ${{ matrix.target }} --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: efesto-${{ matrix.target }}
+          path: nexus-office/.cache/desktop-runtimes/${{ matrix.target }}/efesto
+          retention-days: 5
+
   escritorio:
+    needs: efesto-macos
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +149,25 @@ jobs:
           cd nexus-office && python packaging/fetch_freellmapi.py --target ${{ matrix.target }}
           cat .cache/desktop-runtimes/${{ matrix.target }}/freellmapi/freellmapi.json
           du -sh .cache/desktop-runtimes/${{ matrix.target }}/freellmapi; rm -rf .cache/freellmapi-src
+      - uses: actions/download-artifact@v4
+        if: startsWith(matrix.target, 'macos')
+        continue-on-error: true
+        with:
+          name: efesto-${{ matrix.target }}
+          path: nexus-office/.cache/desktop-runtimes/${{ matrix.target }}/efesto
+      - name: Efesto (proyecto Herrero) para la pestana HERRERO
+        run: |
+          T=${{ matrix.target }}
+          if [ "${T#macos}" != "$T" ]; then
+            chmod +x nexus-office/.cache/desktop-runtimes/$T/efesto/herrero-tui 2>/dev/null \
+              || echo "::warning::$T sin Efesto (fallo efesto-macos): la pestana HERRERO usara el motor clasico"
+          else
+            python -m pip install -q zstandard
+            (cd nexus-office && python packaging/fetch_efesto.py --target "$T") \
+              || echo "::warning::$T sin Efesto: la pestana HERRERO usara el motor clasico"
+          fi
+          cat nexus-office/.cache/desktop-runtimes/$T/efesto/efesto.json 2>/dev/null || true
+          du -sh nexus-office/.cache/desktop-runtimes/$T/efesto 2>/dev/null || true
       - name: Construir
         run: cd nexus-office && python packaging/build.py --targets ${{ matrix.target }}
       - name: Lista (ningun fichero puede pasar de los 2 GB de una Release)

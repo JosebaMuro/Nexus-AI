@@ -74,6 +74,7 @@ class SqlAndroid(f: File) : Sql {
 class PlataformaAndroid(private val ctx: Context) : Plataforma {
     override val datos: File = File(ctx.filesDir, "agente-ia").apply { mkdirs() }
     override val bibliotecasNativas: String = ctx.applicationInfo.nativeLibraryDir
+    override fun apkPropia(): File? = File(ctx.applicationInfo.sourceDir)
     override val esAndroid = true
     private val info: JSONObject by lazy { leerInfo() }
     private val props: Map<String, String> by lazy { leerProps() }

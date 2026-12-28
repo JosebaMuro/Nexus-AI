@@ -13,7 +13,7 @@ import java.util.Locale
  * le dan otra para el PC (SQLite por JDBC). Asi se prueba entero en la JVM con la interfaz web real.
  */
 
-const val VERSION = "4.7.0"
+const val VERSION = "4.8.0"
 const val EDICION = "kotlin"
 
 // ------------------------------------------------------------------ JSON
@@ -28,6 +28,7 @@ fun ja(vararg items: Any?): JSONArray = JSONArray().also { a -> items.forEach { 
 /** Convierte mapas, listas, arrays y nulos de Kotlin a org.json. */
 fun aJson(v: Any?): Any = when (v) {
     null -> JSONObject.NULL
+    JSONObject.NULL -> JSONObject.NULL
     is JSONObject, is JSONArray, is String, is Boolean, is Int, is Long, is Double, is Float -> v
     is Number -> v.toDouble()
     is Map<*, *> -> JSONObject().also { o -> v.forEach { (k, x) -> o.put(k.toString(), aJson(x)) } }
@@ -127,6 +128,7 @@ interface Plataforma {
     fun jpeg(img: Lienzo, calidad: Int): ByteArray? = null           // Bitmap.compress / ImageIO
     fun tts(texto: String, velocidad: Double, voz: String): ByteArray? = null  // WAV con el motor de voz del sistema
     fun vocesSistema(): org.json.JSONArray = org.json.JSONArray()
+    fun apkPropia(): File? = null                      // la APK instalada (para repartirla a otros moviles)
 }
 
 fun leerTexto(f: File): String? = try { if (f.isFile) f.readText() else null } catch (_: Exception) { null }

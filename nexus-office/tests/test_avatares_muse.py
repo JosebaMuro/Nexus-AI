@@ -170,7 +170,9 @@ def test_api_lista_asignar_y_salon(services):
         d = c.get("/api/avatares-animados").json()
         ids = {x["id"] for x in d["avatares"]}
         assert all(ag["avatar"] in ids for ag in d["agentes"])                # cada agente tiene el suyo
-        assert c.post("/api/avatares-animados/crear", data={"nombre": "x"}).status_code == 403
+        # ajustes de aspecto: tambien sin modo administrador (en la 4.7.0 no se veia como asignarlos)
+        assert c.post("/api/avatares-animados/crear", data={"nombre": "x"}).status_code == 200
+        assert c.post("/api/avatares-animados/importar-carpeta", json={"ruta": "/"}).status_code == 403
         r = c.post("/api/avatares-animados/crear", headers=h, data={"nombre": "Ane", "agente": "programador"},
                    files={"imagen": ("ane.png", _retrato_png(), "image/png")}).json()
         aid = r["avatar"]["id"]
@@ -196,3 +198,15 @@ def test_api_lista_asignar_y_salon(services):
         imp = c.post("/api/avatares-animados/importar", headers=h,
                      files=[("ficheros", ("nexus.zip", z.content, "application/zip"))]).json()
         assert imp["importados"] and imp["importados"][0]["origen"] == "paquete"
+
+
+def test_chat_con_avatar_animado_una_vez(services):
+    cfg = services.config
+    assert cfg.get("user.avatar_style") == "muse" and cfg.get("avatares_animados.chat_puesto")
+    cfg.set("user.avatar_style", "grafo")
+    M.predeterminar(cfg)
+    assert cfg.get("user.avatar_style") == "grafo"            # lo elegido despues se respeta
+    cfg.set("avatares_animados.chat_puesto", False)
+    cfg.set("user.avatar_style", "geisha")                     # una instalacion de la 4.7.0 con la geisha
+    M.predeterminar(cfg)
+    assert cfg.get("user.avatar_style") == "muse"

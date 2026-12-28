@@ -102,6 +102,23 @@ Puerto remoto: `https://IP:8443` (TLS 1.3). Ahí todas las rutas, salvo `/`, `/a
 
 Los ficheros se sirven en `/outputs/herrero/<id>/`.
 
+## Efesto (4.8)
+
+El motor de Efesto (ver [Herrero](HERRERO.md#efesto-la-última-versión-del-proyecto-herrero)) detrás de la misma API que
+su servidor (`herrero-tui --servidor`), que escucha solo en 127.0.0.1 con su propia clave. La app Kotlin tiene las
+mismas rutas.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/herrero/efesto` | `{instalado, en_marcha, app, version, error, datos, servidor}` (lo arranca si viene incluido) |
+| `POST /api/herrero/efesto/entender` | `{"texto", "ia"}` → ficha: `id`, `tipologia`, `tipologias`, `ficha` (campo, etiqueta, valor, origen), `editables`, `notas` |
+| `POST /api/herrero/efesto/calcular` | `{"id"}` (de entender) o `{"texto"}`, más `tipologia`, `cambios` {campo: valor} e `ia` → ficha + `resultado` (resumen, comprobaciones, despiece, chapas, tornilleria, soldaduras, montaje, avisos, normativa, corte, presupuesto) + `ficheros` |
+| `GET /api/herrero/efesto/ficheros/<id>/<nombre>` | proyecto.pdf, planos-a3.pdf, planos-plotter.pdf, planos.dxf, modelo3d.dxf, modelo.dae, render.png, isometrica.svg, despiece.csv, presupuesto.csv, corte.txt, memoria.md y apartado_<n>_<nombre>.pdf |
+| `GET /api/herrero/efesto/proyectos` · `POST` `{"id", "nombre", "cliente", "obra"}` | Proyectos de Efesto (los de su app en ese equipo) y guardar el cálculo |
+| `GET /api/herrero/efesto/proyectos/<id>` · `DELETE` (admin) | Abrir (recalcula con el motor vigente) o borrar |
+| `GET /api/herrero/efesto/catalogo?q=` | Prontuario de perfiles |
+| `POST /api/herrero/efesto/abrir-app` | Abre la app completa de Efesto en el escritorio (solo desde el propio equipo) |
+
 ## Mundo, terminal de bolsa y Terminal IA (4.2)
 
 | Método y ruta | Uso |

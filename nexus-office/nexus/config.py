@@ -35,7 +35,7 @@ DEFAULTS: dict[str, Any] = {
         "memory_enabled": True,
         "accent_color": "#00f0ff",
         "avatar_enabled": True,
-        "avatar_style": "geisha",      # geisha (3D) | grafo (2D) | glb (modelo propio)
+        "avatar_style": "muse",        # muse (avatar animado del agente) | geisha (3D) | grafo (2D) | glb (modelo propio)
         "avatar_model": "",            # URL del modelo GLB/GLTF/VRM subido
         "theme": {},                   # tema del editor ({} = plantilla "neon")
     },
@@ -147,7 +147,7 @@ DEFAULTS: dict[str, Any] = {
     # mesa de bolsa: SIEMPRE simulada (sin dinero ni ordenes reales); precios reales con conexion
     "avatares": {"sketchfab_token": ""},  # clave de API de Sketchfab para descargar (buscar no la necesita)
     # avatares animados (formato Muse): formato de los clips generados, avatar de la IA en el chat y el tuyo
-    "avatares_animados": {"formato": "auto", "ia": "", "yo": ""},
+    "avatares_animados": {"formato": "auto", "ia": "", "yo": "", "chat_puesto": False},
     "bolsa": {"datos": "reales",            # reales (con conexion; sin ella, simulados) | simulados
               "refresco_s": 20,             # cada cuanto se piden cotizaciones reales
               "sec_agente": "",             # como se identifica ante SEC EDGAR (vacio = nombre generico)
@@ -173,6 +173,12 @@ DEFAULTS: dict[str, Any] = {
     # (bundled/runtimes/freellmapi) y se puede arrancar desde Ajustes, o usar una que ya este en marcha (url).
     # Desde la 4.4.1 es el modelo principal (llm.default_model = «freellmapi:auto») en los equipos que la llevan y
     # arranca sola; si no responde (sin internet o sin claves de proveedores) contesta el modelo local (previo).
+    # Efesto (proyecto Herrero) en la pestana HERRERO: ejecutable incluido en bundled/runtimes/efesto
+    "efesto": {"activo": True,                         # usar Efesto si viene en el paquete (si no, motor clasico)
+               "ruta": "",                             # otro herrero-tui (o su carpeta) en vez del incluido
+               "puerto": 0,                            # 0 = uno libre en 127.0.0.1
+               "datos": "",                            # "" = la carpeta de la app de Efesto (proyectos y precios)
+               "ia": True},                            # pasarle la FreeLLMAPI de Agente IA como endpoint de IA
     "freellmapi": {"url": "http://127.0.0.1:3001/v1",   # endpoint /v1 (la app de escritorio usa el puerto 31415)
                    "clave": "",                         # clave unica (panel web > Keys); se copia sola si la incluida
                    "modelo": "auto",

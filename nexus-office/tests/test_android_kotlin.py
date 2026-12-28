@@ -21,7 +21,7 @@ def test_datos_kotlin(tmp_path):
     assert cfg["tools"]["termux_fuera_libre"] is False        # fuera de Termux siempre se pide permiso
     agentes = {a["id"]: a for a in json.loads((d / "agentes.json").read_text(encoding="utf-8"))}
     assert agentes["nexus"].get("enabled", True)
-    assert agentes["herrero"]["enabled"] is False and agentes["herrero"]["pendiente_fase"] == 4
+    assert agentes["herrero"].get("enabled", True) and "pendiente_fase" not in agentes["herrero"]   # Efesto (4.8)
     assert json.loads((d / "recomendados.json").read_text(encoding="utf-8"))
     assert json.loads((d / "estilos.json").read_text(encoding="utf-8"))
 
@@ -57,3 +57,89 @@ def test_rutas_avatares_kotlin():
     rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/avatares[^"]*)"', py)}
     rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(/api/avatares[^"]*)"', kt)}
     assert rutas_py <= rutas_kt, rutas_py - rutas_kt
+
+
+def test_mundo_kotlin():
+    """Mundo en Kotlin: mismas rutas y mismas fuentes que la edicion Python."""
+    import re
+    from nexus.mundo import fuentes as fu
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Mundo.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_42.py").read_text(encoding="utf-8")
+    rutas_py = set(re.findall(r'@app\.\w+\("(/api/mundo[^"]*)"', py))
+    rutas_kt = set(re.findall(r's\.\w+\("(/api/mundo[^"]*)"', kt))
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    ids_py = {f.id for f in fu.FUENTES}
+    ids_kt = set(re.findall(r'FuenteMundo\("(\w+)"', kt))
+    assert ids_py == ids_kt, ids_py ^ ids_kt
+
+
+def test_terminal_kotlin():
+    """Terminal IA en Kotlin: mismas rutas que la edicion Python."""
+    import re
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "TerminalIA.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_42.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/terminal[^"]*)"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r'(?:ruta\("\w+", |s\.\w+\()"(/api/terminal[^"]*)"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+
+
+def test_instaladores_kotlin():
+    """Instaladores sin conexion en Kotlin: mismas rutas y mismo catalogo (mas la APK Kotlin)."""
+    import re
+    from nexus.instaladores import CATALOGO
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Instaladores.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_instaladores.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/instaladores[^"]*)"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(/api/instaladores[^"]*)"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    ids_kt = set(re.findall(r'listOf\("([\w-]+)", "', kt))
+    assert {c[0] for c in CATALOGO} <= ids_kt
+
+
+def test_red_kotlin():
+    """Red en Kotlin: cooperativa, acceso remoto, VPN y red local con las mismas rutas que la Python."""
+    import re
+    nucleo = RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo"
+    kt = "".join((nucleo / f).read_text(encoding="utf-8") for f in ("RedCoop.kt", "RedRemota.kt", "Api.kt"))
+    py = (RAIZ / "nexus" / "server" / "app.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    patron = r"/api/(?:coop|remote|vpn|lan)[^\"]*"
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(' + patron + ')"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r'(?:s\.\w+\(|listOf\(|, )"(' + patron + ')"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    # mismo cifrado que coop/crypto.py: scrypt, AES-GCM con el tag como AAD e invitacion NEXUS1
+    red = (nucleo / "RedCoop.kt").read_text(encoding="utf-8")
+    assert '"nexus-lan:$red"' in red and "AES/GCM/NoPadding" in red and '"NEXUS1:"' in red
+    assert (RAIZ / "nexus" / "remote" / "pair.html").exists()
+
+
+def test_dispositivos_y_mcp_kotlin():
+    """Dispositivos (luces, reloj, Pico, firmware) y MCP en Kotlin: mismas rutas que la Python y mismos modos."""
+    import re
+    from nexus.devices.hub import MODOS_DEFECTO
+    nucleo = RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo"
+    kt = (nucleo / "Dispositivos.kt").read_text(encoding="utf-8") + (nucleo / "Mcp.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "app.py").read_text(encoding="utf-8") + (RAIZ / "nexus" / "server" / "rutas_extra.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    patron = r"/(?:api/dispositivos|api/firmware|api/mcp|mcp)[^\"]*"
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(' + patron + ')"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r'(?:s\.\w+\(|m, )"(' + patron + ')"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    assert {m["id"] for m in MODOS_DEFECTO} <= set(re.findall(r'jo\("id" to "(\w+)", "nombre"', kt))
+
+
+def test_propuestas_kotlin():
+    """Propuestas de herramientas en Kotlin: mismas rutas y mismo analisis de riesgo que la Python."""
+    import re
+    from nexus.tools.proposals import DANGEROUS_CALLS, DANGEROUS_IMPORTS
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Propuestas.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "app.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    patron = r"/api/(?:proposals|tools/community)[^\"]*"
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(' + patron + ')"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(' + patron + ')"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    pares = dict(re.findall(r'"(\w+)" to "(low|medium|high)"', kt))
+    assert all(pares.get(k) == v for k, v in {**DANGEROUS_IMPORTS, **DANGEROUS_CALLS}.items())

@@ -41,9 +41,11 @@ class Herramienta(
     val f: (JSONObject, Contexto) -> Any?,
 ) {
     var activa = true
+    var fuente = "builtin"          // builtin | community (aprobada por el administrador) | mcp
+    var autor = "nexus"
     fun publica(): JSONObject = jo("name" to nombre, "description" to descripcion, "parameters" to parametros)
     fun ficha(): JSONObject = jo("name" to nombre, "description" to descripcion, "parameters" to parametros, "risk" to riesgo,
-        "permissions" to permisos, "version" to "1.0", "author" to "nexus", "source" to "builtin", "enabled" to activa,
+        "permissions" to permisos, "version" to "1.0", "author" to autor, "source" to (if (nombre.startsWith("mcp_")) "mcp" else fuente), "enabled" to activa,
         "sandbox" to when (ambito) { Ambito.FUERA -> "fuera de Termux: pide permiso"; Ambito.RUTA -> "libre dentro de Termux; fuera pide permiso"; else -> "libre" })
 }
 
@@ -164,6 +166,8 @@ class Supervisor(private val n: Nucleo) {
 object Incluidas {
     fun registrar(s: Supervisor, n: Nucleo) {
         val t = n.termux
+        fun plan(a: JSONObject, c: Contexto): JSONObject? =
+            n.terminal.soloLectura(a.optString("sesion").ifEmpty { c.sesion.ifEmpty { "agente" } }).takeIf { it.isNotEmpty() }?.let { jo("error" to it) }
         // ---------------------------------------------------------------- basicas
         s.registrar(Herramienta("calculator", "Calculadora segura: aritmetica y funciones matematicas (sqrt, sin, log, pi...)",
             props("expression" to tipo("string"), req = listOf("expression")), "low", Ambito.INTERNO) { a, _ ->
@@ -233,15 +237,22 @@ object Incluidas {
             "(apt/pkg, git, python, node, clang, curl...). Devuelve la salida y el codigo. Con fondo=true la deja en marcha (servidores, compilaciones largas)",
             props("orden" to tipo("string"), "carpeta" to tipo("string", "cambiar antes a esta carpeta"),
                 "espera_s" to tipo("number", "segundos antes de cortarla (por defecto 120)"), "fondo" to tipo("boolean", def = false),
-                "nombre" to tipo("string"), "sesion" to ses, req = listOf("orden")), "high", Ambito.TERMUX, listOf("code_exec")) { a, _ ->
-            if (a.optBoolean("fondo")) t.lanzar(a.getString("orden"), a.optString("carpeta"), a.optString("nombre"))
-            else t.ejecutar(a.getString("orden"), a.optString("carpeta"), a.optDouble("espera_s", 120.0).coerceIn(1.0, 1800.0))
+                "nombre" to tipo("string"), "sesion" to ses, req = listOf("orden")), "high", Ambito.TERMUX, listOf("code_exec")) { a, c ->
+            val ti = n.terminal; val sid = a.optString("sesion").ifEmpty { c.sesion.ifEmpty { "agente" } }
+            ti.soloLectura(sid).takeIf { it.isNotEmpty() }?.let { return@Herramienta jo("error" to it) }
+            if (a.optString("carpeta").isNotEmpty()) ti.cambiarCarpeta(sid, a.optString("carpeta"))
+            if (a.optBoolean("fondo")) jo("proceso" to ti.lanzar(a.getString("orden"), sid, a.optString("nombre")), "nota" to "Proceso de fondo en marcha: lee su salida con terminal_proceso")
+            else ti.ejecutar(a.getString("orden"), sid, a.optDouble("espera_s", 120.0).coerceIn(1.0, 1800.0)) { x ->
+                c.emitir(jo("type" to "terminal", "evento" to "salida", "sesion" to sid, "texto" to x.takeLast(4000)))
+            }
         })
         s.registrar(Herramienta("terminal_codigo", "Ejecuta codigo en Termux: python, javascript (Node) o consola (bash). " +
             "Si falta el interprete lo instala con pkg",
             props("codigo" to tipo("string"), "lenguaje" to jo("type" to "string", "enum" to ja("python", "javascript", "consola"), "default" to "python"),
-                "espera_s" to tipo("number"), "sesion" to ses, req = listOf("codigo")), "high", Ambito.TERMUX, listOf("code_exec")) { a, _ ->
-            Codigo.ejecutar(t, a.getString("codigo"), a.optString("lenguaje", "python"), a.optDouble("espera_s", 120.0))
+                "espera_s" to tipo("number"), "sesion" to ses, req = listOf("codigo")), "high", Ambito.TERMUX, listOf("code_exec")) { a, c ->
+            val sid = a.optString("sesion").ifEmpty { c.sesion.ifEmpty { "agente" } }
+            n.terminal.soloLectura(sid).takeIf { it.isNotEmpty() }?.let { return@Herramienta jo("error" to it) }
+            n.terminal.codigo(a.optString("lenguaje", "python"), a.getString("codigo"), sid, a.optDouble("espera_s", 120.0))
         })
         s.registrar(Herramienta("python_exec", "Ejecuta codigo Python en Termux (instala python si falta) y devuelve la salida",
             props("code" to tipo("string"), req = listOf("code")), "high", Ambito.TERMUX, listOf("code_exec")) { a, _ ->
@@ -277,21 +288,19 @@ object Incluidas {
             "low", Ambito.RUTA, listOf("filesystem")) { a, _ -> Ficheros.leer(t, a.getString("ruta"), a.optInt("desde", 1), a.optInt("lineas", 400)) })
         s.registrar(Herramienta("terminal_escribir", "Crea o sustituye un fichero entero (guarda copia para deshacer). Para cambiar parte usa terminal_editar",
             props("ruta" to ruta, "contenido" to tipo("string"), "sesion" to ses, req = listOf("ruta", "contenido")),
-            "medium", Ambito.RUTA, listOf("filesystem")) { a, _ -> Ficheros.escribir(t, a.getString("ruta"), a.getString("contenido")) })
+            "medium", Ambito.RUTA, listOf("filesystem")) { a, c -> plan(a, c) ?: Ficheros.escribir(t, a.getString("ruta"), a.getString("contenido")) })
         s.registrar(Herramienta("terminal_editar", "Cambia en un fichero un texto exacto por otro («buscar» debe aparecer una vez, o todas=true); deshacer=true vuelve atras el ultimo cambio",
             props("ruta" to ruta, "buscar" to tipo("string"), "reemplazar" to tipo("string"), "todas" to tipo("boolean", def = false),
                 "cambios" to jo("type" to "array", "items" to jo("type" to "object"), "description" to "[{buscar, reemplazar, todas}]"),
                 "deshacer" to tipo("boolean", def = false), "sesion" to ses, req = listOf("ruta")),
-            "medium", Ambito.RUTA, listOf("filesystem")) { a, _ -> Ficheros.editar(t, a) })
+            "medium", Ambito.RUTA, listOf("filesystem")) { a, c -> plan(a, c) ?: Ficheros.editar(t, a) })
         s.registrar(Herramienta("terminal_buscar", "Busca en una carpeta: con «patron» (expresion regular) en el contenido como grep; sin el lista la carpeta o los ficheros que casan con «ficheros» (src/**/*.py); arbol=true dibuja el arbol",
             props("patron" to tipo("string"), "ruta" to ruta, "ficheros" to tipo("string"), "limite" to tipo("integer", def = 120),
                 "arbol" to tipo("boolean", def = false), "profundidad" to tipo("integer", def = 3), "sesion" to ses),
             "low", Ambito.RUTA, listOf("filesystem")) { a, _ -> Ficheros.buscar(t, a) })
         s.registrar(Herramienta("terminal_tareas", "Lista de tareas de un trabajo largo: pasala entera cada vez con el estado de cada una (pendiente, en_curso, hecha)",
             props("tareas" to jo("type" to "array", "items" to jo("type" to "object")), "sesion" to ses), "low", Ambito.INTERNO) { a, c ->
-            val f = File(t.home, ".agente-ia/tareas-${c.sesion.ifEmpty { "general" }}.json")
-            a.optJSONArray("tareas")?.let { escribirAtomico(f, it.toString(1)) }
-            jo("tareas" to (leerTexto(f)?.let { JSONArray(it) } ?: JSONArray()))
+            jo("tareas" to n.terminal.tareas(a.optString("sesion").ifEmpty { c.sesion.ifEmpty { "agente" } }, a.optJSONArray("tareas")))
         })
         s.registrar(Herramienta("file_list", "Lista los ficheros de una carpeta: por defecto el home de Termux; acepta rutas absolutas (fuera de Termux pide permiso)",
             props("path" to tipo("string", def = "")), "low", Ambito.RUTA, listOf("filesystem")) { a, _ -> Ficheros.listar(t, a.optString("path")) })
@@ -443,7 +452,7 @@ object Codigo {
         }
         val f = File(dir, "celda-${System.currentTimeMillis()}.$ext")
         f.writeText(codigo)
-        val rutaVista = t.vista(f)
+        val rutaVista = t.rutaOrden(f)
         val orden = "command -v $interp >/dev/null 2>&1 || (DEBIAN_FRONTEND=noninteractive pkg install -y $paquete >/dev/null 2>&1); $interp \"$rutaVista\""
         val r = t.ejecutar(orden, esperaS = espera.coerceIn(1.0, 1800.0))
         f.delete()
