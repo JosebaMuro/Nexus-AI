@@ -1,5 +1,16 @@
 # Cambios
 
+## Avatares animados, más a mano (para la próxima versión)
+
+- La 4.7.0 traía los avatares animados por agente, pero asignarlos y crearlos pedía el modo administrador, así que
+  en modo usuario no se veía cómo poner un avatar a cada agente, y el chat seguía con la geisha. Ahora:
+  - cualquier usuario asigna, crea, importa y retoca avatares (solo importar desde una carpeta del equipo pide
+    administrador);
+  - el chat muestra por defecto el avatar animado del agente que contesta (una vez; si elegiste grafo o modelo propio,
+    se respeta);
+  - accesos directos: botón **AVATAR** y miniatura en cada agente (pestaña AGENTES), **AVATARES DE LOS AGENTES** en
+    el salón y en *Ajustes > Avatar*, y **Asignar a** dentro del editor de cada avatar.
+
 ## Agente IA 4.7.0: avatares animados por agente y app Kotlin con RAG, medios, oficina y bolsa (2026-12-27)
 
 ### App Android en Kotlin (fases 2 y 3)

@@ -37,7 +37,7 @@ barba, pendientes, corbata y fondo. Con eso se dibuja al agente en el salón y e
   agente, su avatar se pone al día solo (mientras no lo hayas retocado).
 - **Retocado**: en *AVATARES > EDITAR* cambias el aspecto (peinado, colores, gafas…) y se redibuja la imagen, los
   clips y el personaje del salón y del despacho. *VOLVER AL ORIGINAL* deshace los retoques.
-- **Otro avatar**: en *AVATARES* (o en la ficha del agente, *Avatar animado*) eliges cualquier avatar de la
+- **Otro avatar**: botón *AVATAR* de cada agente (pestaña AGENTES), *AVATARES DE LOS AGENTES* en el salón, la pestaña *AVATARES* o *Asignar a* en el editor eliges cualquier avatar de la
   biblioteca. Si sale de una imagen, en el salón y en los despachos el agente lleva **la cara de esa imagen** en un
   medallón redondo y los colores de la imagen en la ropa y el pelo.
 
@@ -85,7 +85,7 @@ contesta: despierta al abrir, piensa mientras escribe, «crea algo» con las her
 | `POST /api/avatares-animados/asignar` | `avatar` y `quien`: `agente:<id>`, `ia` o `yo` |
 | `GET /api/avatares-animados-escena` | aspecto de cada agente para el salón y los despachos |
 
-`GET /api/lounge` incluye `aspecto` en cada agente y `yo`. Las rutas que cambian algo piden modo administrador.
+`GET /api/lounge` incluye `aspecto` en cada agente y `yo`. Son ajustes de aspecto y no piden modo administrador, salvo `importar-carpeta` (lee carpetas del equipo).
 
 Código: `nexus/avatares_muse.py` (paquetes, agentes, importar y exportar), `nexus/avatares_render.py` (dibujo y
 animación), `nexus/server/rutas_avatares.py`, `nexus/web/js/avatares.js`; el salón y los despachos leen el aspecto en

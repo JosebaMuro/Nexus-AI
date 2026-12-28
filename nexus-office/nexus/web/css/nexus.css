@@ -654,3 +654,5 @@ body.flat .panel::before, body.flat .panel::after { display: none; }
 .avm-clips td { padding: 3px 4px; border-top: 1px solid var(--line); }
 .avatar-wrap .avm-chat { position: absolute; inset: 0; display: grid; place-items: center; }
 .avatar-wrap .avm-chat img, .avatar-wrap .avm-chat video { width: min(100%, 100vh); max-width: 100%; max-height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px; }
+.agent-card .ag-av { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; cursor: pointer; background: #0b0f18; flex: none; }
+.agent-card .ag-av:not([src]) { visibility: hidden; width: 0; }

@@ -731,6 +731,17 @@ def _leeme(man: dict, faltan: list[str]) -> str:
     return "\n".join(lineas) + "\n"
 
 
+# ------------------------------------------------------------------------------------------------ chat
+def predeterminar(config) -> None:
+    """Una vez: el chat pasa a mostrar el avatar animado del agente que contesta (en la 4.7.0 seguia la geisha y no
+    se veian los avatares). Si se habia elegido otro a proposito (grafo o modelo propio) se respeta."""
+    if config is None or config.get("avatares_animados.chat_puesto", False):
+        return
+    if (config.get("user.avatar_style", "geisha") or "geisha") == "geisha":
+        config.set("user.avatar_style", "muse", save=False)
+    config.set("avatares_animados.chat_puesto", True)
+
+
 # ------------------------------------------------------------------------------------------------ IA (opcional)
 def imagen_con_ia(servicios, peticion: str) -> bytes:
     """Dibuja con IA la imagen de referencia de un avatar: FreeLLMAPI (/v1/images/generations) y, si no responde,

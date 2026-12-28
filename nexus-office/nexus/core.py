@@ -114,6 +114,8 @@ class Services:
         self.freellmapi = FreeLLMAPI(cfg)   # pasarela FreeLLMAPI incluida (endpoint LLM «freellmapi:auto»)
         self.freellmapi.al_cambiar = self.llm.actualizar_freellmapi
         self.freellmapi.predeterminar()   # modelo principal y arranque automatico (una vez, si viene incluida)
+        from . import avatares_muse
+        avatares_muse.predeterminar(cfg)   # el chat con el avatar animado del agente (una vez)
 
     # ------------------------------------------------------------ embeddings
     def _make_embedder(self):
