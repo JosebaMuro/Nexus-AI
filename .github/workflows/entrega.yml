@@ -187,6 +187,8 @@ jobs:
 
   humo:
     needs: escritorio
+    # Si falla Efesto de un Mac (sin maquina), escritorio sigue; humo y ubuntu no deben saltarse por eso
+    if: ${{ !cancelled() && needs.escritorio.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -248,6 +250,8 @@ jobs:
   # el servicio responde al arrancar el sistema instalado. La ISO (mas de 2 GB) no va a la Release: va el script.
   ubuntu:
     needs: escritorio
+    # Si falla Efesto de un Mac (sin maquina), escritorio sigue; humo y ubuntu no deben saltarse por eso
+    if: ${{ !cancelled() && needs.escritorio.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
