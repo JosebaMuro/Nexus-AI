@@ -116,6 +116,15 @@ class Services:
         self.freellmapi.predeterminar()   # modelo principal y arranque automatico (una vez, si viene incluida)
         from . import avatares_muse
         avatares_muse.predeterminar(cfg)   # el chat con el avatar animado del agente (una vez)
+        from .efesto import Efesto
+        self.efesto = Efesto(cfg, ia=self._efesto_ia)   # motor de Efesto (proyecto Herrero) en la pestana HERRERO
+
+    def _efesto_ia(self):
+        """Endpoint de IA para Efesto: la FreeLLMAPI de Agente IA si tiene clave (efesto.ia = false lo apaga)."""
+        c = self.config
+        if c.get("efesto.ia", True) is False or not (c.get("freellmapi.clave", "") or "").strip():
+            return None
+        return (self.llm._freellmapi_url(), c.get("freellmapi.clave", ""), c.get("freellmapi.modelo", "auto") or "auto")
 
     # ------------------------------------------------------------ embeddings
     def _make_embedder(self):
@@ -230,7 +239,7 @@ class Services:
             self.mcp.cerrar()
         except Exception:  # noqa: BLE001
             pass
-        for cierre in (self.mundo.cerrar, self.terminal.cerrar, self.freellmapi.parar):
+        for cierre in (self.mundo.cerrar, self.terminal.cerrar, self.freellmapi.parar, self.efesto.parar):
             try:
                 cierre()
             except Exception:  # noqa: BLE001

@@ -51,6 +51,7 @@ class Api(private val n: Nucleo) {
         n.mcp.registrar(s, locales)
         n.propuestas.registrar(s)
         pendientes(s)
+        n.efesto.rutas(s)
         websocket(s)
     }
 
@@ -409,6 +410,6 @@ class Api(private val n: Nucleo) {
 
     companion object {
         /** Vistas de la interfaz que llegan en fases siguientes (kotlin.js las marca y no las abre). */
-        val PENDIENTE = jo("herrero" to 4)
+        val PENDIENTE = JSONObject()   // la 4.8.0 completa la edicion Kotlin: no queda ninguna vista pendiente
     }
 }

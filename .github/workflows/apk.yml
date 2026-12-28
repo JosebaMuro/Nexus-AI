@@ -108,6 +108,8 @@ jobs:
           # manuales en PDF para el maletin de instaladores de la APK (si falla, la APK sale sin ellos)
           python -m pip install -q markdown playwright && NEXUS_CHROMIUM="$(command -v google-chrome || command -v chromium)" \
             python packaging/build_docs_pdf.py dist || echo "::warning::sin manuales en PDF dentro de la APK"
+          # Efesto (proyecto Herrero) para la pestana HERRERO en las dos APK: snapshot AOT + glibc de Termux
+          python packaging/fetch_efesto.py --target android-arm64 || echo "::warning::APK sin Efesto (motor clasico)"
           python packaging/build_apk_autonomo.py
           # edicion Kotlin (sin Python en el movil) con Termux dentro como entorno de trabajo de los agentes
           python -m pip install -q -r requirements.txt patchelf

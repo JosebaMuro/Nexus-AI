@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 # agentes cuyas herramientas llegan en fases siguientes de la edicion Kotlin: se siembran apagados
-AGENTES_PENDIENTES = {"herrero": 4}
+AGENTES_PENDIENTES: dict = {}   # desde la 4.8.0 todos los agentes funcionan en la app Kotlin
 PUERTO = 8781   # distinto de la app autonoma Python (8775) para que puedan convivir en el mismo movil
 
 

@@ -360,7 +360,22 @@
     <section class="view" id="view-herrero">
       <div class="view-title">OFICINA HERRERO <span class="sub">estructuras metálicas · cálculo, despiece, planos, soldadura e imagen</span></div>
       <div class="panel" style="margin-bottom:16px"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tag warn">AVISO</span><span class="muted" id="hr-aviso"></span></div></div>
-      <div class="panel col"><h3>Encargo <span class="sub">describe la estructura con sus medidas · el cálculo es determinista (CTE y Eurocódigo 3) y funciona sin conexión</span></h3>
+      <div class="panel" id="ef-motor" style="margin-bottom:16px;display:none"><div class="row">
+        <span class="tag ok" id="ef-tag">EFESTO</span><span class="muted" id="ef-info"></span>
+        <label class="row" style="gap:8px;margin-left:auto"><span class="switch"><input type="checkbox" id="ef-usar" checked><span></span></span> Usar Efesto</label>
+        <button class="btn" id="ef-app" style="display:none" title="Editor gráfico 2D/3D, importar planos y facturas, base de precios, distribuidores y foto con IA">ABRIR EFESTO COMPLETO</button></div></div>
+      <div id="ef-vista" style="display:none">
+        <div class="panel col"><h3>Encargo <span class="sub">Efesto entiende la petición, la predimensiona (CTE DB-SE-A y Eurocódigo 3) y prepara despiece, corte, planos CAD, 3D, presupuesto y memoria · sin conexión</span></h3>
+          <textarea class="input" id="ef-texto" rows="3" placeholder="Nave a dos aguas de 30 x 15 m, 6 m al alero, panel sándwich, en Vitoria"></textarea>
+          <div class="row" id="ef-ejemplos"></div>
+          <div class="row"><label class="row" style="gap:8px" title="Usa el endpoint de IA (FreeLLMAPI) para entender mejor la petición; sin él, reglas y diccionario"><span class="switch"><input type="checkbox" id="ef-ia"><span></span></span> Entender con IA</label>
+            <span class="muted" id="ef-ia-nota"></span>
+            <button class="btn" id="ef-entender" style="margin-left:auto">ENTENDER</button><button class="btn primary" id="ef-calcular">CALCULAR PROYECTO</button></div>
+        </div>
+        <div id="ef-ficha" class="col" style="margin-top:16px"></div>
+        <div id="ef-res" class="col" style="margin-top:16px"></div>
+      </div>
+      <div class="panel col" id="hr-clasico"><h3>Encargo <span class="sub">motor clásico de Agente IA · describe la estructura con sus medidas · el cálculo es determinista (CTE y Eurocódigo 3) y funciona sin conexión</span></h3>
         <textarea class="input" id="hr-encargo" rows="3" placeholder="Porche para dos coches de 6 x 4 m y 2,6 m de altura, galvanizado, cubierta de panel sándwich, a 650 m de altitud"></textarea>
         <div class="row" id="hr-ejemplos"></div>
         <details><summary class="muted" style="cursor:pointer">Ajustar datos (opcional: mandan sobre el texto)</summary>
@@ -386,7 +401,10 @@
         <div id="hr-chat" class="col" style="max-height:340px;overflow-y:auto"></div>
         <div class="row"><input class="input" id="hr-pregunta" placeholder="¿Por qué sale un IPE 160? · ¿Y si la hago en S355? · garganta para chapa de 10 con 8" style="flex:1 1 300px;min-width:0"><button class="btn" id="hr-preguntar">PREGUNTAR</button></div>
       </div>
-      <div class="panel col" style="margin-top:16px"><h3>Proyectos guardados</h3><div id="hr-lista"></div></div>
+      <div class="panel col" id="ef-proyectos-panel" style="margin-top:16px;display:none"><h3>Proyectos de Efesto <span class="sub" id="ef-proyectos-sub">los mismos que la app de Efesto en este equipo</span></h3><div id="ef-proyectos"></div></div>
+      <div class="panel col" id="ef-catalogo-panel" style="margin-top:16px;display:none"><h3>Prontuario de perfiles <span class="sub">37 series de Efesto: IPE, HEA, HEB, UPN, tubos, angulares, inoxidable, aluminio…</span></h3>
+        <div class="row"><input class="input" id="ef-q" placeholder="HEA 200 · tubo 80x40 · L 50" style="flex:1 1 240px;min-width:0"><button class="btn" id="ef-buscar">BUSCAR</button></div><div id="ef-cat"></div></div>
+      <div class="panel col" style="margin-top:16px"><h3>Proyectos guardados <span class="sub">motor clásico</span></h3><div id="hr-lista"></div></div>
     </section>
 
     <!-- ================= MUNDO ================= -->
@@ -733,6 +751,7 @@
 <script src="/static/js/extras.js"></script>
 <script src="/static/js/v42.js"></script>
 <script src="/static/js/herrero.js"></script>
+<script src="/static/js/efesto.js"></script>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/js/instaladores.js"></script>
 <script src="/static/js/avatares.js"></script>

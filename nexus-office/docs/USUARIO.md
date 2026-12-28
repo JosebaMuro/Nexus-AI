@@ -226,8 +226,8 @@ chat, en su despacho y en la sala de reuniones del salón. Ver [AVATARES-ANIMADO
   trabajo para que cada uno tenga toda la memoria. Ver [Turnos de modelos](TURNOS.md).
 - **FreeLLMAPI** (Ajustes): endpoint con los planes gratis de muchos proveedores de IA, incluido en los instaladores
   de escritorio; viene como modelo principal y arranca sola (si no puede contestar, contesta el modelo local). Ver [FreeLLMAPI](FREELLMAPI.md).
-- **HERRERO**: oficina de estructuras metálicas que calcula perfiles con el CTE y el Eurocódigo 3 y entrega
-  despiece, lista de corte, soldaduras ISO 2553, plano de montaje, isométrica, PDF e imagen. Ver [Herrero](HERRERO.md).
+- **HERRERO**: oficina de estructuras metálicas con Efesto: entiende la petición, calcula con el CTE y el Eurocódigo 3
+  y entrega despiece, corte, soldaduras, planos CAD, DXF, SketchUp, render, memoria y presupuesto. Ver [Herrero](HERRERO.md).
 
 ## Lo nuevo de la 4.2
 
@@ -297,6 +297,15 @@ El **agente de bolsa autónomo** gestiona su propia cartera simulada con esos da
 
 ### Herrero
 Oficina técnica de **estructuras metálicas**: escribe el encargo con sus medidas («porche de 6 x 4 m y 2,6 m de altura, galvanizado», «escalera de 3 m de altura», «entreplanta de 6 x 4 m para almacén») y pulsa *CALCULAR PROYECTO*. Obtienes los perfiles recomendados con sus comprobaciones, el despiece con marcas, la lista de corte en barras de 6 o 12 m, las soldaduras con su símbolo, el plano de montaje, la vista isométrica, un PDF de 3 hojas, el CSV del despiece y una imagen realista. Funciona en el móvil y sin conexión. *Preguntar a la oficina* abre una conversación con el agente Herrero sobre el proyecto. Es un predimensionado para presupuestar y preparar el taller: la obra necesita la firma de un técnico competente. Ver [HERRERO.md](HERRERO.md).
+
+**Con Efesto** (desde la 4.8, activado por defecto con *Usar Efesto*): escribe la petición y pulsa *ENTENDER* para ver
+**Lo que he entendido** (cada dato con su origen: de tu texto, valor habitual o cambiado por ti) y corregirlo, o
+*CALCULAR PROYECTO* directamente. El resultado trae el render 3D, la isométrica y pestañas con el cálculo, el despiece,
+el optimizador de corte, chapas y tornillería, soldadura, montaje, presupuesto, normativa y todos los ficheros:
+proyecto en PDF, planos A3 (también para plotter), DXF, modelo para SketchUp, CSV, memoria y apartados por separado
+para cada destinatario. *GUARDAR PROYECTO* lo guarda con cliente y obra en *Proyectos de Efesto*, y el *Prontuario*
+busca cualquier perfil. En el ordenador, *ABRIR EFESTO COMPLETO* abre la app de Efesto (editor gráfico, importar
+planos y facturas, precios, distribuidores y foto con IA), que comparte proyectos y precios con la pestaña.
 
 ### Modelos
 En modo usuario verás los **recomendados para tu equipo** con una etiqueta: *ideal*, *compatible*, *pesado* o *no cabe*. Si el instalador no pudo descargar el modelo elegido (por ejemplo, sin internet), pulsa **Descargar** en el marcado con ★ y después **Activar**. Descarga también el modelo de **embeddings** (Qwen3-Embedding, 639 MB): mejora la búsqueda en tu biblioteca y en la memoria y se activa solo.

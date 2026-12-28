@@ -44,6 +44,7 @@ class Nucleo(val plataforma: Plataforma) {
     val dispositivos by lazy { HubDispositivos(this) }
     val mcp by lazy { Mcp(this) }
     val propuestas by lazy { Propuestas(this) }
+    val efesto = Efesto(this)   // motor de Efesto (proyecto Herrero) para la pestana HERRERO
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -78,6 +79,7 @@ class Nucleo(val plataforma: Plataforma) {
         medios.herramientas(supervisor)
         mesa = Mesa(this)
         mesa.herramientas(supervisor)
+        efesto.herramientas(supervisor)
         Thread({ try { mesa.arrancar() } catch (e: Exception) { log.aviso("Bolsa: ${e.message}") } }, "bolsa").apply { isDaemon = true }.start()
         mundo.herramientas(supervisor)
         propuestas.herramientas(supervisor)
@@ -145,6 +147,7 @@ class Nucleo(val plataforma: Plataforma) {
         try { servidor.parar() } catch (_: Exception) {}
         try { motor.parar() } catch (_: Exception) {}
         try { termux.pararTodo() } catch (_: Exception) {}
+        try { efesto.parar() } catch (_: Exception) {}
         monitor.parar()
     }
 }

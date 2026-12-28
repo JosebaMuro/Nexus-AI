@@ -173,6 +173,12 @@ DEFAULTS: dict[str, Any] = {
     # (bundled/runtimes/freellmapi) y se puede arrancar desde Ajustes, o usar una que ya este en marcha (url).
     # Desde la 4.4.1 es el modelo principal (llm.default_model = «freellmapi:auto») en los equipos que la llevan y
     # arranca sola; si no responde (sin internet o sin claves de proveedores) contesta el modelo local (previo).
+    # Efesto (proyecto Herrero) en la pestana HERRERO: ejecutable incluido en bundled/runtimes/efesto
+    "efesto": {"activo": True,                         # usar Efesto si viene en el paquete (si no, motor clasico)
+               "ruta": "",                             # otro herrero-tui (o su carpeta) en vez del incluido
+               "puerto": 0,                            # 0 = uno libre en 127.0.0.1
+               "datos": "",                            # "" = la carpeta de la app de Efesto (proyectos y precios)
+               "ia": True},                            # pasarle la FreeLLMAPI de Agente IA como endpoint de IA
     "freellmapi": {"url": "http://127.0.0.1:3001/v1",   # endpoint /v1 (la app de escritorio usa el puerto 31415)
                    "clave": "",                         # clave unica (panel web > Keys); se copia sola si la incluida
                    "modelo": "auto",
