@@ -36,6 +36,7 @@ class Nucleo(val plataforma: Plataforma) {
     val salon: Salon
     val mesa: Mesa
     val avatares by lazy { Avatares(this) }
+    val mundo by lazy { Mundo(this) }
     val servidor = ServidorHttp()
 
     private val tokens = ConcurrentHashMap<String, Double>()   // token de administrador -> caducidad
@@ -71,6 +72,8 @@ class Nucleo(val plataforma: Plataforma) {
         mesa = Mesa(this)
         mesa.herramientas(supervisor)
         Thread({ try { mesa.arrancar() } catch (e: Exception) { log.aviso("Bolsa: ${e.message}") } }, "bolsa").apply { isDaemon = true }.start()
+        mundo.herramientas(supervisor)
+        if (plataforma.javaClass.simpleName != "PlataformaPc" || System.getenv("NEXUS_SIN_MUNDO") == null) mundo.iniciar()
         config.lista("tools.disabled").textos().forEach { supervisor.herramientas[it]?.activa = false }
         monitor.arrancar()
         log.info("Agente IA $VERSION (edicion $EDICION) listo en ${plataforma.datos}")

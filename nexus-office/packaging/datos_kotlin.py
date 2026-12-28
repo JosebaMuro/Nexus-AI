@@ -88,6 +88,8 @@ def main(destino: str) -> None:
     import shutil
     shutil.copyfile(RAIZ / "nexus" / "mundo" / "paises.json", d / "paises.json")   # contornos de Natural Earth
     print("  datos/paises.json")
+    shutil.copyfile(RAIZ / "nexus" / "devices" / "ciudades.json", d / "ciudades.json")   # ciudades para el tiempo de Mundo
+    print("  datos/ciudades.json")
 
 
 if __name__ == "__main__":

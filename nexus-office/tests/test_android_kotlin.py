@@ -57,3 +57,17 @@ def test_rutas_avatares_kotlin():
     rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/avatares[^"]*)"', py)}
     rutas_kt = {norm(r) for r in re.findall(r's\.\w+\("(/api/avatares[^"]*)"', kt)}
     assert rutas_py <= rutas_kt, rutas_py - rutas_kt
+
+
+def test_mundo_kotlin():
+    """Mundo en Kotlin: mismas rutas y mismas fuentes que la edicion Python."""
+    import re
+    from nexus.mundo import fuentes as fu
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "Mundo.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_42.py").read_text(encoding="utf-8")
+    rutas_py = set(re.findall(r'@app\.\w+\("(/api/mundo[^"]*)"', py))
+    rutas_kt = set(re.findall(r's\.\w+\("(/api/mundo[^"]*)"', kt))
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt
+    ids_py = {f.id for f in fu.FUENTES}
+    ids_kt = set(re.findall(r'FuenteMundo\("(\w+)"', kt))
+    assert ids_py == ids_kt, ids_py ^ ids_kt
