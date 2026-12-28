@@ -179,6 +179,8 @@ class Agentes(private val n: Nucleo) {
         val msgs = mutableListOf(jo("role" to "system", "content" to sistema(a, info, hs, !nativas)))
         if (vivo) msgs[0].put("content", msgs[0].getString("content") + "\n\nConversacion EN VIVO por voz: lo que digas se leera en voz alta. Responde como al " +
             "hablar: 1-3 frases cortas y naturales, sin Markdown, listas, tablas, enlaces ni emojis. Si hace falta mas detalle, ofrece ampliarlo.")
+        if (hs.any { it.nombre.startsWith("terminal_") } && listaTextos(a.opt("tools")) != listOf("*"))
+            try { msgs[0].put("content", msgs[0].getString("content") + "\n\n" + n.terminal.contexto(sesion.ifEmpty { "agente" })) } catch (_: Exception) {}
         try { n.mundo.contextoPara(texto).takeIf { it.isNotEmpty() }?.let { msgs[0].put("content", msgs[0].getString("content") + "\n\n" + it) } } catch (_: Exception) {}
         if (guardar) {
             for (m in n.memoria.historial(sesion, 12)) if (m.txt("role") in setOf("user", "assistant") && m.txt("content").isNotEmpty())

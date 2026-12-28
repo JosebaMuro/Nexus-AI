@@ -71,6 +71,7 @@ open class Respuesta(
     val datos: ByteArray = ByteArray(0),
     val cabeceras: Map<String, String> = emptyMap(),
     val fichero: File? = null,
+    val flujo: ((Flujo) -> Unit)? = null,   // respuesta que se va enviando por trozos (chunked), p. ej. NDJSON
 ) {
     companion object {
         fun json(v: Any?, codigo: Int = 200) = Respuesta(codigo, "application/json",
@@ -79,6 +80,17 @@ open class Respuesta(
         fun texto(t: String, tipo: String = "text/plain; charset=utf-8", codigo: Int = 200) =
             Respuesta(codigo, tipo, t.toByteArray())
     }
+}
+
+/** Salida de una respuesta por trozos: cada linea se envia en cuanto se escribe. */
+class Flujo(private val sal: OutputStream) {
+    @Synchronized fun escribir(texto: String) {
+        val b = texto.toByteArray()
+        if (b.isEmpty()) return
+        sal.write((Integer.toHexString(b.size) + "\r\n").toByteArray()); sal.write(b); sal.write("\r\n".toByteArray()); sal.flush()
+    }
+    fun linea(o: JSONObject) = escribir(o.toString() + "\n")
+    internal fun cerrar() { sal.write("0\r\n\r\n".toByteArray()); sal.flush() }
 }
 
 typealias Manejador = (Peticion) -> Any?
@@ -246,6 +258,16 @@ class ServidorHttp(private val log: Log = Log("http")) {
         cab.putAll(r.cabeceras)
         if (r.fichero != null) {
             escribirFichero(sal, pet, r, cab)
+            return
+        }
+        if (r.flujo != null) {
+            val st = StringBuilder("HTTP/1.1 ${r.codigo} ${razon(r.codigo)}\r\n")
+            cab.forEach { (k, v) -> st.append("$k: $v\r\n") }
+            st.append("Cache-Control: no-cache\r\nTransfer-Encoding: chunked\r\n\r\n")
+            sal.write(st.toString().toByteArray()); sal.flush()
+            val f = Flujo(sal)
+            try { r.flujo.invoke(f) } catch (e: Exception) { try { f.linea(jo("t" to "fin", "error" to (e.message ?: e.javaClass.simpleName))) } catch (_: Exception) {} }
+            f.cerrar()
             return
         }
         val comprimible = r.tipo.startsWith("text/") || r.tipo.contains("javascript") || r.tipo.contains("json") || r.tipo.contains("svg")

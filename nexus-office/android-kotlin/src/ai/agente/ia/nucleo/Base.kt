@@ -28,6 +28,7 @@ fun ja(vararg items: Any?): JSONArray = JSONArray().also { a -> items.forEach { 
 /** Convierte mapas, listas, arrays y nulos de Kotlin a org.json. */
 fun aJson(v: Any?): Any = when (v) {
     null -> JSONObject.NULL
+    JSONObject.NULL -> JSONObject.NULL
     is JSONObject, is JSONArray, is String, is Boolean, is Int, is Long, is Double, is Float -> v
     is Number -> v.toDouble()
     is Map<*, *> -> JSONObject().also { o -> v.forEach { (k, x) -> o.put(k.toString(), aJson(x)) } }

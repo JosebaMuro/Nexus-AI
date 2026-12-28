@@ -71,3 +71,14 @@ def test_mundo_kotlin():
     ids_py = {f.id for f in fu.FUENTES}
     ids_kt = set(re.findall(r'FuenteMundo\("(\w+)"', kt))
     assert ids_py == ids_kt, ids_py ^ ids_kt
+
+
+def test_terminal_kotlin():
+    """Terminal IA en Kotlin: mismas rutas que la edicion Python."""
+    import re
+    kt = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo" / "TerminalIA.kt").read_text(encoding="utf-8")
+    py = (RAIZ / "nexus" / "server" / "rutas_42.py").read_text(encoding="utf-8")
+    norm = lambda r: re.sub(r"\{[^}]+\}", "{}", r)
+    rutas_py = {norm(r) for r in re.findall(r'@app\.\w+\("(/api/terminal[^"]*)"', py)}
+    rutas_kt = {norm(r) for r in re.findall(r'(?:ruta\("\w+", |s\.\w+\()"(/api/terminal[^"]*)"', kt)}
+    assert rutas_py and rutas_py <= rutas_kt, rutas_py - rutas_kt

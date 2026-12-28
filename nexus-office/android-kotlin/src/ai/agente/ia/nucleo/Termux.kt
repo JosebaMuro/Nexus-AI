@@ -117,6 +117,9 @@ class Termux(private val n: Nucleo) {
         return if (c == b || c.startsWith("$b/")) GUEST + c.removePrefix(b) else c
     }
 
+    /** Ruta de un fichero para usarla en una orden de Termux (en el PC de pruebas, la real). */
+    fun rutaOrden(f: File): String = if (enPc) f.path else vista(f)
+
     fun dentro(f: File): Boolean {
         val c = f.canonicalPath; val b = base.canonicalPath
         return c == b || c.startsWith("$b/")
@@ -155,6 +158,9 @@ class Termux(private val n: Nucleo) {
         pb.directory(home.apply { mkdirs() })
         return pb
     }
+
+    /** Lanza una orden de bash en Termux y devuelve el proceso (salida y errores juntos) para leerlo a medida. */
+    fun iniciar(orden: String, carpeta: String = ""): Process = proceso(orden, carpeta).start()
 
     /** Ejecuta y espera (como mucho espera_s). Devuelve salida (recortada), codigo y si se corto. */
     fun ejecutar(orden: String, carpeta: String = "", esperaS: Double = 120.0, maxSalida: Int = 12000): JSONObject {
