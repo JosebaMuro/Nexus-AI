@@ -210,3 +210,88 @@ def test_chat_con_avatar_animado_una_vez(services):
     cfg.set("user.avatar_style", "geisha")                     # una instalacion de la 4.7.0 con la geisha
     M.predeterminar(cfg)
     assert cfg.get("user.avatar_style") == "muse"
+
+
+def test_clip_rapido_con_cache_igual_que_sin_ella():
+    """El cuerpo y las caras se reutilizan entre fotogramas sin cambiar lo que se ve."""
+    import time
+    a = R.aspecto_por_defecto("rapido", "#e0569b", "mujer")
+    t0 = time.time()
+    fr = R.clip_retrato(a, "working")
+    assert len(fr) == R.FPS * R.DUR and time.time() - t0 < 6
+    sin = R.pintar(a, "working", 10 / R.FPS)
+    dif = sum(abs(p - q) for p, q in zip(fr[10].tobytes()[::97], sin.tobytes()[::97])) / (len(sin.tobytes()) // 97)
+    assert dif < 3                                              # practicamente el mismo fotograma
+    # sin fondo: RGBA con transparencia alrededor
+    tr = R.pintar(a, "idle", 0.0, 128, transparente=True)
+    assert tr.mode == "RGBA" and tr.getpixel((2, 2))[3] == 0 and tr.getpixel((64, 120))[3] == 255
+
+
+def test_miniaturas_de_un_avatar_y_de_sus_estados():
+    a = M.crear_retrato("Mini", R.aspecto_por_defecto("mini", "#3b82f6"))
+    aid = a["id"]
+    p96 = M.miniatura(aid, 96)
+    assert p96 and Image.open(p96).size == (96, 96)
+    assert M.miniatura(aid, 90) == p96                          # se redondea a un tamano conocido y se reutiliza
+    rec = M.miniatura(aid, 512, recorte=True)
+    im = Image.open(rec)
+    assert rec.suffix == ".png" and im.mode == "RGBA" and im.getpixel((3, 3))[3] == 0
+    est = M.miniatura(aid, 192, estado="milestone_level_up", formato="png")
+    assert Image.open(est).size == (192, 192)
+    with pytest.raises(ValueError):
+        M.miniatura(aid, 96, estado="bailando")
+    r = M.resumen(M.cargar(aid))
+    assert "miniatura?lado=96" in r["miniatura"] and set(r["miniaturas"]) == set(M.ESTADOS)
+    # al cambiar el avatar se rehacen (la carpeta lleva la marca de su version)
+    antes = p96.read_bytes()
+    M.cambiar_aspecto(aid, {"ropa": "#ff0000"})
+    assert M.miniatura(aid, 96).read_bytes() != antes
+
+
+def test_miniaturas_de_imagen_zip_y_hoja():
+    a = M.crear_desde_imagen("Foto", _retrato_png())
+    b = M.crear_retrato("Dibujo", R.aspecto_por_defecto("dibujo", "#22c55e"))
+    rec = Image.open(M.miniatura(a["id"], 256, recorte=True))
+    assert rec.getpixel((2, 2))[3] == 0 and rec.getpixel((128, 140))[3] > 200   # fondo fuera, personaje dentro
+    z = zipfile.ZipFile(io.BytesIO(M.zip_miniaturas([a["id"], b["id"]], 128)))
+    n = z.namelist()
+    assert "hoja.png" in n and "foto/foto-128.png" in n and "dibujo/dibujo-recorte.png" in n
+    assert "dibujo/estados/working.png" in n
+    assert Image.open(io.BytesIO(z.read("hoja.png"))).size[0] > 300
+
+
+def test_preparar_deja_clips_y_miniaturas_y_recorta_caras_viejas():
+    a = M.crear_desde_imagen("Vieja", _retrato_png())
+    aid = a["id"]
+    a["cara_v"] = 1                                             # como las de la 4.8: circulo
+    M.guardar(a)
+    M.preparar(aid)
+    a = M.cargar(aid)
+    assert a["cara_v"] == M.CARA_V
+    d = M.carpeta() / aid
+    for e in M.GENERADOS:
+        assert (d / "animations" / f"{e}.{a['ext_clip']}").exists()
+    assert (d / "miniaturas" / "avatar-96.webp").exists() or (d / "miniaturas" / "avatar-96.png").exists()
+    cara = Image.open(d / "cara.png")
+    assert cara.getpixel((2, 2))[3] == 0                        # esquina transparente (silueta, no cuadrado)
+
+
+def test_api_miniaturas(services):
+    from fastapi.testclient import TestClient
+    from nexus.server import create_app
+    with TestClient(create_app(services)) as c:
+        d = c.get("/api/avatares-animados").json()
+        a = d["avatares"][0]
+        r = c.get(a["miniatura"])
+        assert r.status_code == 200 and r.headers["content-type"] in ("image/webp", "image/png")
+        r = c.get(a["recorte"] + "&descargar=1")
+        assert r.headers["content-type"] == "image/png" and "attachment" in r.headers["content-disposition"]
+        assert c.get(a["miniaturas"]["working"]).status_code == 200
+        assert c.post(f"/api/avatares-animados/{a['id']}/miniaturas").json()["avatar"]["id"] == a["id"]
+        z = c.get("/api/avatares-animados/miniaturas.zip?agentes=1&lado=96")
+        assert z.headers["content-type"] == "application/zip"
+        nombres = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
+        assert "hoja.png" in nombres and len([x for x in nombres if x.endswith("-recorte.png")]) == len(d["agentes"])
+        h = c.get("/api/avatares-animados/hoja.png")
+        assert h.headers["content-type"] == "image/png"
+        assert c.get("/api/avatares-animados/no-existe/miniatura").status_code == 404

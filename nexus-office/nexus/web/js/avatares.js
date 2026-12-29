@@ -22,6 +22,9 @@
     return esVideo(url) ? `<video src="${esc(url)}" ${poster ? `poster="${esc(poster)}"` : ""} autoplay loop muted playsinline></video>`
       : `<img src="${esc(url)}" alt="" loading="lazy">`;
   }
+  /* miniatura ligera (96 px, 192 en pantallas densas) en lugar de la imagen grande: con muchos agentes carga al
+   * instante; si el servidor es anterior y no la tiene, la imagen fija */
+  const mini = (a) => (a && (devicePixelRatio > 1.4 ? a.miniatura2x : a.miniatura)) || (a && a.imagen) || "";
   const porId = (id) => (S.d ? S.d.avatares.find((a) => a.id === id) : null);
   const opciones = (sel, vacio) => (vacio ? `<option value="">${esc(vacio)}</option>` : "") +
     S.d.avatares.map((a) => `<option value="${esc(a.id)}" ${a.id === sel ? "selected" : ""}>${esc(a.nombre)}</option>`).join("");
@@ -32,15 +35,16 @@
     $("#avm-info").textContent = `${d.avatares.length} avatares · clips en ${d.formato === "auto" ? (d.ffmpeg ? "MP4" : "GIF") : d.formato.toUpperCase()}${d.ffmpeg ? "" : " (sin ffmpeg)"}`;
     $("#avm-agentes").innerHTML = d.agentes.map((ag) => {
       const a = porId(ag.avatar) || {};
-      return `<div class="avm-ag"><div class="th" data-hover="${esc(a.estados ? a.estados.idle : "")}" data-still="${esc(a.imagen || "")}">${medio("", a.imagen)}</div>
+      return `<div class="avm-ag"><div class="th" data-hover="${esc(a.estados ? a.estados.idle : "")}" data-still="${esc(mini(a))}">${medio("", mini(a))}</div>
         <b style="color:${esc(ag.color)}">${esc(ag.icono)} ${esc(ag.nombre)}</b>
         <select class="input" data-asig="${esc(ag.id)}">${opciones(ag.avatar)}</select>
         <button class="btn sm" data-editar="${esc(ag.avatar)}">EDITAR</button></div>`;
     }).join("");
+    const fila = $("#avm-mini-zip"); if (fila) fila.parentElement.hidden = !d.miniaturas;   // la app Kotlin aun no las hace
     $("#avm-ia").innerHTML = opciones(d.ia, "El del agente que contesta");
     $("#avm-yo").innerHTML = opciones(d.yo, "Al azar");
     $("#avm-grid").innerHTML = d.avatares.map((a) => `<div class="avm-card" data-editar="${esc(a.id)}">
-        <div class="th" data-hover="${esc(a.estados.idle || "")}" data-still="${esc(a.imagen || "")}">${medio("", a.imagen)}</div>
+        <div class="th" data-hover="${esc(a.estados.idle || "")}" data-still="${esc(mini(a))}">${medio("", mini(a))}</div>
         <b>${esc(a.nombre)}</b><small>${esc(ORIGEN[a.origen] || a.origen)}${a.editado ? " · retocado" : ""}</small></div>`).join("")
       || '<span class="muted">Aún no hay avatares.</span>';
     // al pasar por encima se ve el clip en reposo; en reposo solo la imagen fija (ligero con muchos agentes)
@@ -80,7 +84,12 @@
     $("#avm-d-body").innerHTML = `
       <div>
         <div class="avm-player" id="avm-player"></div>
-        <div class="avm-estados" id="avm-estados">${d.estados.map((e) => `<button class="btn sm" data-est="${e}" title="${e}">${esc(d.etiquetas[e] || e)}</button>`).join("")}</div>
+        <div class="avm-estados" id="avm-estados">${d.estados.map((e) => `<button class="avm-est" data-est="${e}" title="${e}">${a.miniaturas && a.miniaturas[e] ? `<img src="${esc(a.miniaturas[e])}" alt="" loading="lazy">` : ""}<span>${esc(d.etiquetas[e] || e)}</span></button>`).join("")}</div>
+        <div class="avm-minis" ${a.miniatura ? "" : "hidden"}><span class="muted">Miniaturas</span>
+          <a class="btn sm" href="${esc((a.miniatura || "").replace(/lado=\d+/, "lado=256"))}&formato=png&descargar=1" download title="PNG de 256 px con su fondo">256 PX</a>
+          <a class="btn sm" href="${esc((a.miniatura || "").replace(/lado=\d+/, "lado=512"))}&formato=png&descargar=1" download title="PNG de 512 px con su fondo">512 PX</a>
+          <a class="btn sm" href="${esc(a.recorte || "")}&descargar=1" download title="El personaje sin fondo (PNG transparente)">SIN FONDO</a>
+          <a class="btn sm" href="/api/avatares-animados/miniaturas.zip?ids=${encodeURIComponent(a.id)}" download title="Todas sus miniaturas, una por estado, en un ZIP">TODAS (.zip)</a></div>
         <p class="muted" style="font-size:.75rem;margin:8px 0 0">${usado ? `Lo usa: <b>${usado}</b>. ` : ""}${a.origen === "imagen" || a.cara ? "En el salón y en los despachos se le ve con esta cara y los colores de la imagen." : "En el salón y en los despachos se le ve con este mismo aspecto."}</p>
       </div>
       <div class="col" style="gap:10px">
@@ -221,7 +230,7 @@
       const d = await api("/api/avatares-animados"); S.d = d;
       for (const ag of d.agentes) {
         const a = porId(ag.avatar), im = $(`img[data-agav="${CSS.escape(ag.id)}"]`);
-        if (im && a && a.imagen) im.src = a.imagen;
+        if (im && a && mini(a)) im.src = mini(a);
       }
     },
     async agente(id) {
@@ -243,6 +252,8 @@
     on("#avm-c-cancel", () => $("#avm-crear-dialog").close());
     on("#avm-d-close", () => $("#avm-dialog").close());
     on("#avm-importar", () => $("#avm-file").click());
+    on("#avm-mini-zip", () => { location.href = "/api/avatares-animados/miniaturas.zip?agentes=1"; });
+    on("#avm-mini-hoja", () => window.open("/api/avatares-animados/hoja.png?agentes=1", "_blank"));
     $("#avm-file").onchange = guard(async () => { await importar([...$("#avm-file").files]); $("#avm-file").value = ""; });
     $("#avm-ia").onchange = guard(async () => { pintar(await api("/api/avatares-animados/asignar", { body: { avatar: $("#avm-ia").value, quien: "ia" } })); toast("Avatar de la IA cambiado"); });
     $("#avm-yo").onchange = guard(async () => { pintar(await api("/api/avatares-animados/asignar", { body: { avatar: $("#avm-yo").value, quien: "yo" } })); refrescarEscenas(); toast("Tu personaje cambiado"); });

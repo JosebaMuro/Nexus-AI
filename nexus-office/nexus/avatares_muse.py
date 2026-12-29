@@ -54,6 +54,7 @@ RESPALDO = {"connecting": "idle", "waking": "idle", "waiting_for_subagents": "wo
 ETIQUETAS = {"waking": "despertando", "idle": "en reposo", "connecting": "conectando", "working": "pensando",
              "waiting_for_subagents": "esperando a sus ayudantes", "making_something": "creando algo",
              "milestone_level_up": "¡hecho!"}
+CARA_V = 2   # 2: cabeza recortada con la silueta (la 1 era un circulo)
 # estados que se generan solos (connecting y waiting_for_subagents usan el de respaldo, como en Muse)
 GENERADOS = ["waking", "idle", "working", "making_something", "milestone_level_up"]
 EXT_CLIP = (".mp4", ".webm", ".gif", ".webp", ".mov", ".m4v")
@@ -120,6 +121,7 @@ def guardar(a: dict) -> dict:
     tmp = d / "avatar.json.tmp"
     tmp.write_text(json.dumps(a, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(d / "avatar.json")
+    preparar_en_fondo(a["id"])
     return a
 
 
@@ -176,6 +178,9 @@ def resumen(a: dict) -> dict:
         "imagen": url(a["still"]) if a.get("still") else "", "cara": url("cara.png") if a.get("cara") else "",
         "estados": estados, "propios": sorted(a.get("states", {})), "oscuros": sorted(a.get("dark", {})),
         "aspecto": a.get("aspecto") or {}, "marcas": a.get("face") or None, "creado": a.get("created", 0),
+        "miniatura": url_miniatura(aid, rev, 96), "miniatura2x": url_miniatura(aid, rev, 192),
+        "recorte": url_miniatura(aid, rev, 512, recorte=True, formato="png"),
+        "miniaturas": {e: url_miniatura(aid, rev, 192, estado=e) for e in ESTADOS},
     }
 
 
@@ -212,6 +217,7 @@ def _escribir_cara(a: dict, img: Image.Image | None) -> None:
         return
     img.save(d / "cara.png")
     a["cara"] = "cara.png"
+    a["cara_v"] = CARA_V
 
 
 def _borrar_generados(a: dict) -> None:
@@ -336,6 +342,222 @@ def generar_clip(aid: str, rel: str) -> Path | None:
         hecho = R.guardar_clip(frames, destino)
         L.info("Clip %s de %s en %.1f s (%s)", estado, aid, time.time() - t0, hecho.suffix)
         return hecho
+
+
+# ------------------------------------------------------------------------------------------------ miniaturas
+LADOS_MINI = (48, 64, 96, 128, 192, 256, 384, 512)
+
+
+def url_miniatura(aid: str, rev: int, lado: int = 96, estado: str = "", recorte: bool = False,
+                  formato: str = "") -> str:
+    q = f"lado={lado}"
+    if estado:
+        q += f"&estado={estado}"
+    if recorte:
+        q += "&recorte=1"
+    if formato:
+        q += f"&formato={formato}"
+    return f"/api/avatares-animados/{aid}/miniatura?{q}&v={rev}"
+
+
+def _carpeta_mini(a: dict) -> Path:
+    """Carpeta de miniaturas del avatar; se vacia sola si el avatar cambio (marca con su ``rev``)."""
+    d = carpeta() / a["id"] / "miniaturas"
+    marca = d / ".rev"
+    rev = str(a.get("rev", 0))
+    try:
+        vigente = marca.read_text() == rev
+    except OSError:
+        vigente = False
+    if not vigente:
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True, exist_ok=True)
+        marca.write_text(rev)
+    return d
+
+
+def _es_dibujo(a: dict) -> bool:
+    return a.get("origen") in ("agente", "retrato") and not a.get("imagen_propia") and bool(a.get("aspecto"))
+
+
+def _imagen_fija(a: dict) -> Image.Image | None:
+    if a.get("still"):
+        p = fichero(a["id"], a["still"])
+        if p and p.exists():
+            try:
+                return Image.open(p).convert("RGB")
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
+def _clip_de_estado(a: dict, estado: str) -> Path | None:
+    rel = clip(a, estado)
+    if not rel and _generable(a):
+        rel = f"animations/{_estado_generado(estado)}.{_ext_generada(a)}"
+        p = fichero(a["id"], rel)
+        if p and not p.exists():
+            p = generar_clip(a["id"], rel)
+        return p
+    p = fichero(a["id"], rel) if rel else None
+    return p if p and p.exists() else None
+
+
+def _pintar_miniatura(a: dict, lado: int, estado: str, recorte: bool) -> Image.Image | None:
+    if _es_dibujo(a):
+        if estado:
+            return R.fotograma_estado(a["aspecto"], estado, lado, transparente=recorte)
+        return R.pintar(a["aspecto"], "idle", 0.0, lado, transparente=recorte)
+    img = None
+    if estado:
+        p = _clip_de_estado(a, estado)
+        if p:
+            img = R.fotograma_de_clip(p, R.MOMENTO.get(estado, 0.35))
+    if img is None:
+        img = _imagen_fija(a)
+    if img is None:
+        return None
+    if recorte:
+        return R.reducir(R.recorte_imagen(img, max(lado, 256)), lado)
+    return R.reducir(R.cuadrado(img, max(lado, min(512, max(img.size)))), lado)
+
+
+def miniatura(aid: str, lado: int = 96, estado: str = "", recorte: bool = False, formato: str = "") -> Path | None:
+    """Miniatura del avatar (o de uno de sus estados, o recortada sin fondo). Se hace una vez y se guarda en
+    ``miniaturas/`` hasta que el avatar cambia."""
+    if estado and estado not in ESTADOS:
+        raise ValueError("Estado desconocido")
+    lado = min(LADOS_MINI, key=lambda v: abs(v - int(lado or 96)))
+    ext = formato if formato in ("png", "webp", "jpg") else ("png" if recorte else R.formato_miniatura())
+    if ext == "webp" and R.formato_miniatura() != "webp":
+        ext = "png"
+    if recorte and ext == "jpg":
+        ext = "png"
+    a = cargar(aid)
+    if not a:
+        return None
+    d = _carpeta_mini(a)
+    destino = d / f"{estado or 'avatar'}{'-recorte' if recorte else ''}-{lado}.{ext}"
+    if destino.exists():
+        return destino
+    img = _pintar_miniatura(a, lado, estado, recorte)
+    if img is None:
+        return None
+    if not recorte:
+        img = img.convert("RGB")
+    return R.guardar_miniatura(img, destino)
+
+
+def miniaturas(aid: str, lados: tuple[int, ...] = (96, 192)) -> dict:
+    """Crea de una vez las miniaturas de un avatar: la del avatar en cada tamano, la recortada sin fondo y la de
+    cada estado. Devuelve las URL."""
+    a = _exigir(aid)
+    for lado in lados:
+        miniatura(aid, lado)
+    miniatura(aid, 512, recorte=True, formato="png")
+    for e in ESTADOS:
+        miniatura(aid, 192, estado=e)
+    return resumen(cargar(aid) or a)
+
+
+def zip_miniaturas(ids: list[str], lado: int = 256, nombres: dict | None = None,
+                   colores: dict | None = None) -> bytes:
+    """ZIP con las miniaturas (PNG) de varios avatares: por avatar la miniatura, la recortada sin fondo y la de cada
+    estado, mas una hoja con todas (``hoja.png``)."""
+    buf = io.BytesIO()
+    fichas = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for aid in ids:
+            a = cargar(aid)
+            if not a:
+                continue
+            nombre = (nombres or {}).get(aid) or a.get("name", aid)
+            carpeta_zip = re.sub(r"[^a-z0-9]+", "-", _plano(nombre)).strip("-")[:40] or aid
+            p = miniatura(aid, lado, formato="png")
+            if not p:
+                continue
+            z.write(p, f"{carpeta_zip}/{carpeta_zip}-{lado}.png")
+            r = miniatura(aid, 512, recorte=True, formato="png")
+            if r:
+                z.write(r, f"{carpeta_zip}/{carpeta_zip}-recorte.png")
+            for e in GENERADOS:
+                q = miniatura(aid, 192, estado=e, formato="png")
+                if q:
+                    z.write(q, f"{carpeta_zip}/estados/{e}.png")
+            color = (colores or {}).get(aid) or (a.get("aspecto") or {}).get("fondo", "#00f0ff")
+            fichas.append((Image.open(r if r else p), nombre, color))
+        if fichas:
+            z.writestr("hoja.png", R.png(R.hoja(fichas, 192, titulo="Agente IA · avatares")))
+        z.writestr("LEEME.txt", "Miniaturas de los avatares de Agente IA.\n\n"
+                   "<nombre>-<lado>.png  miniatura con su fondo\n<nombre>-recorte.png  el personaje sin fondo (PNG "
+                   "transparente)\nestados/<estado>.png  un fotograma de cada estado\nhoja.png  todos juntos\n")
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------------------------------------ en segundo plano
+_cola: dict[str, tuple[float, str]] = {}
+_cola_cv = threading.Condition()
+_hilo: threading.Thread | None = None
+
+
+def _fondo_activo() -> bool:
+    import os
+    return os.environ.get("NEXUS_AVATARES_FONDO", "1") not in ("0", "no", "false")
+
+
+def preparar(aid: str) -> None:
+    """Deja hechos los clips que se generan solos y las miniaturas (asi abrir el chat o el editor no espera)."""
+    a = cargar(aid)
+    if not a:
+        return
+    if a.get("cara") and a.get("cara_v", 1) < CARA_V and a.get("still"):
+        with _cerrojo(aid):   # cara del salon hecha con una version anterior: se recorta otra vez
+            a = cargar(aid) or a
+            img = _imagen_fija(a)
+            if img is not None:
+                _escribir_cara(a, R.cara_de_imagen(img, a.get("face")))
+                a = guardar(a)
+    if _generable(a):
+        ext = _ext_generada(a)
+        for e in GENERADOS:
+            if not clip(a, e):
+                generar_clip(aid, f"animations/{e}.{ext}")
+    miniaturas(aid)
+
+
+def preparar_en_fondo(aid: str) -> None:
+    """Pone el avatar en la cola del hilo de fondo (se agrupan los cambios seguidos: espera 1,5 s)."""
+    global _hilo
+    if not _fondo_activo():
+        return
+    with _cola_cv:
+        _cola[aid] = (time.time() + 1.5, str(carpeta()))
+        if _hilo is None or not _hilo.is_alive():
+            _hilo = threading.Thread(target=_trabajar, name="avatares-fondo", daemon=True)
+            _hilo.start()
+        _cola_cv.notify()
+
+
+def _trabajar() -> None:
+    while True:
+        with _cola_cv:
+            while not _cola:
+                if not _cola_cv.wait(timeout=60):
+                    return
+            aid, (cuando, base) = min(_cola.items(), key=lambda kv: kv[1][0])
+            espera = cuando - time.time()
+            if espera > 0:
+                _cola_cv.wait(timeout=espera)
+                continue
+            _cola.pop(aid, None)
+        if str(carpeta()) != base:   # cambio el directorio de datos
+            continue
+        try:
+            t0 = time.time()
+            preparar(aid)
+            L.info("Avatar %s preparado en %.1f s", aid, time.time() - t0)
+        except Exception as e:  # noqa: BLE001
+            L.warning("No se pudo preparar el avatar %s: %s", aid, e)
 
 
 # ------------------------------------------------------------------------------------------------ editar
@@ -734,7 +956,15 @@ def _leeme(man: dict, faltan: list[str]) -> str:
 # ------------------------------------------------------------------------------------------------ chat
 def predeterminar(config) -> None:
     """Una vez: el chat pasa a mostrar el avatar animado del agente que contesta (en la 4.7.0 seguia la geisha y no
-    se veian los avatares). Si se habia elegido otro a proposito (grafo o modelo propio) se respeta."""
+    se veian los avatares). Si se habia elegido otro a proposito (grafo o modelo propio) se respeta.
+
+    Ademas, en cada arranque, pone en la cola de fondo los avatares que existan: los que ya tienen sus clips y
+    miniaturas no cuestan nada; los de versiones anteriores quedan listos sin esperar a que se abran."""
+    try:
+        for a in lista():
+            preparar_en_fondo(a["id"])
+    except OSError:
+        pass
     if config is None or config.get("avatares_animados.chat_puesto", False):
         return
     if (config.get("user.avatar_style", "geisha") or "geisha") == "geisha":

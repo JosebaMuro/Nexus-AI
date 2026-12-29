@@ -13,7 +13,7 @@ import java.util.Locale
  * le dan otra para el PC (SQLite por JDBC). Asi se prueba entero en la JVM con la interfaz web real.
  */
 
-const val VERSION = "4.8.0"
+const val VERSION = "4.9.0"
 const val EDICION = "kotlin"
 
 // ------------------------------------------------------------------ JSON
