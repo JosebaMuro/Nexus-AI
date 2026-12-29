@@ -83,8 +83,18 @@ por clip, las caras repetidas salen de una caché y solo se gira la cabeza). `NE
 El salón sigue la hora del equipo: mañana, día, atardecer (lámparas a media luz) y noche (estrellas y luna en la
 ventana, lámparas encendidas que iluminan por encima del tinte). Entra el sol por la ventana con motas de polvo, la
 pared se oscurece hacia la esquina y el suelo, el barniz del suelo y de la mesa refleja la luz y cada personaje
-proyecta una sombra suave alejada de la ventana. Los avatares de foto llevan su **cabeza recortada** con la silueta
-(pelo incluido, sin el círculo de antes) y sombreada con la luz de la sala. Con *bajo consumo* solo queda el tinte.
+proyecta una sombra suave alejada de la ventana. Con *bajo consumo* solo queda el tinte.
+
+**Cada personaje se genera a partir de su avatar** (4.9.1), sin pegar la cara recortada:
+
+- Avatares dibujados (el automático de cada agente y los retratos): el mismo personaje, con su aspecto.
+- Fotos de cara o de cabeza y hombros: el personaje se dibuja con los **rasgos sacados de la foto**: piel, color y
+  largo del pelo (corto o melena, según haya pelo a los lados de la mandíbula), color de ojos, barba y ropa. Los
+  rasgos salen mejor con los ojos y la boca marcados en el editor; los avatares de antes se vuelven a mirar solos.
+- Fotos de cuerpo entero y paquetes: su **figura**, el propio personaje del avatar recortado sin fondo, **pasado a
+  dibujo** (colores planos y trazo en el contorno, como los demás), respirando y moviendo la boca al hablar. Se hace en
+  segundo plano (`miniaturas/figura.png` y `figura.json`) y se pone a la escala de los demás, con las piernas y la
+  silla dibujadas. Mientras se prepara se ve el personaje dibujado con sus rasgos.
 
 ## En el chat
 

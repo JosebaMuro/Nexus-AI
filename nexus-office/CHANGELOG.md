@@ -1,5 +1,18 @@
 # Cambios
 
+## Agente IA 4.9.1: el salón genera cada personaje a partir de su avatar (2026-12-29)
+
+- En el salón y los despachos los personajes ya no llevan la **cara de la foto recortada y pegada** sobre un cuerpo
+  dibujado: se **generan a partir del avatar**.
+- **Fotos de cara**: se sacan de la foto los rasgos (piel, color y largo del pelo, color de ojos, barba y ropa) y el
+  personaje se dibuja con ellos, en el mismo estilo que los demás. El color del pelo ya no se confunde con la frente
+  y la ropa del color del fondo no se toma por ropa. Los avatares de antes se vuelven a mirar solos al arrancar.
+- **Fotos de cuerpo entero y paquetes**: su **figura**, el propio personaje del avatar entero, recortado sin fondo y
+  pasado a dibujo (colores planos y contorno), en una tira animada (reposo y hablando) que se hace en segundo plano.
+  Se usa la foto original entera, así el recorte cuadrado no le quita la cabeza ni los pies. Sin marcas de la cara,
+  la cabeza se busca arriba de la silueta.
+- La app Kotlin tampoco manda la cara recortada al salón.
+
 ## Agente IA 4.9.0: miniaturas de los avatares y un salón más real (2026-12-29)
 
 ### Miniaturas

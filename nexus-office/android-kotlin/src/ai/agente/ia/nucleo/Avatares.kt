@@ -718,9 +718,8 @@ class Avatares(private val n: Nucleo) {
         if (a == null) return JSONObject.NULL
         val asp = a.optJSONObject("aspecto") ?: return JSONObject.NULL
         if (asp.length() == 0) return JSONObject.NULL
-        val out = JSONObject(asp.toString()).put("avatar", a.getString("id")).put("rev", a.optLong("rev"))
-        if (a.optString("cara").isNotEmpty()) out.put("cara", "/api/avatares-animados/${a.getString("id")}/f/${a.optString("cara")}?v=${a.optLong("rev")}")
-        return out
+        // el salon dibuja al personaje con los rasgos del avatar; no se pega la cara recortada (4.9.1)
+        return JSONObject(asp.toString()).put("avatar", a.getString("id")).put("rev", a.optLong("rev"))
     }
 
     fun escenaYo(): Any { val yo = n.config.texto("avatares_animados.yo"); return if (yo.isEmpty()) JSONObject.NULL else aspectoEscena(cargar(yo)) }

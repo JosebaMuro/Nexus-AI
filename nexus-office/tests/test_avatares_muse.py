@@ -179,8 +179,8 @@ def test_api_lista_asignar_y_salon(services):
         assert services.agents.get("programador").avatar == aid
         lounge = c.get("/api/lounge").json()
         prog = next(a for a in lounge["agents"] if a["id"] == "programador")
-        assert prog["aspecto"]["avatar"] == aid and prog["aspecto"]["cara"].startswith(f"/api/avatares-animados/{aid}/")
-        assert c.get(prog["aspecto"]["cara"]).headers["content-type"] == "image/png"
+        assert prog["aspecto"]["avatar"] == aid and "cara" not in prog["aspecto"]   # se dibuja, no se pega la cara
+        assert c.get(r["avatar"]["cara"]).headers["content-type"] == "image/png"
         # el clip que falta se genera al pedirlo
         url = r["avatar"]["estados"]["working"]
         g = c.get(url)
@@ -295,3 +295,59 @@ def test_api_miniaturas(services):
         h = c.get("/api/avatares-animados/hoja.png")
         assert h.headers["content-type"] == "image/png"
         assert c.get("/api/avatares-animados/no-existe/miniatura").status_code == 404
+
+
+def _cuerpo_png() -> bytes:
+    """Una foto de cuerpo entero de mentira: cabeza, jersey rosa y pantalon azul sobre fondo claro."""
+    im = Image.new("RGB", (400, 800), (235, 240, 245))
+    d = ImageDraw.Draw(im)
+    d.ellipse([150, 60, 250, 180], fill=(225, 180, 150))
+    d.chord([145, 50, 255, 150], 180, 360, fill=(90, 50, 30))
+    d.rounded_rectangle([120, 195, 280, 470], 30, fill=(200, 40, 120))
+    d.rectangle([140, 460, 195, 760], fill=(40, 60, 120))
+    d.rectangle([205, 460, 260, 760], fill=(40, 60, 120))
+    return _png(im)
+
+
+def test_figura_del_salon_de_cuerpo_entero_y_de_busto():
+    tira, meta = R.figura(R.entero(Image.open(io.BytesIO(_cuerpo_png())))[0])
+    assert tira.mode == "RGBA" and tira.size == (meta["w"] * meta["n"], meta["h"] * 2)
+    assert not meta["busto"] and meta["cy"] < 0.2          # la cabeza arriba del todo: cuerpo entero
+    assert tira.getpixel((0, 0))[3] == 0                    # sin fondo
+    marcas = {"lx": 0.42, "ly": 0.4, "rx": 0.58, "ry": 0.4, "mx": 0.5, "my": 0.57}
+    _, m2 = R.figura(Image.open(io.BytesIO(_retrato_png())), marcas)
+    assert m2["busto"]
+
+
+def test_rasgos_de_la_foto_para_dibujar_al_personaje():
+    im = Image.new("RGB", (300, 300), (240, 240, 240))
+    d = ImageDraw.Draw(im)
+    d.ellipse([60, 20, 240, 290], fill=(40, 25, 15))             # melena larga a los lados
+    d.ellipse([95, 60, 205, 230], fill=(235, 190, 150))          # cara
+    d.chord([95, 120, 205, 240], 0, 180, fill=(45, 30, 20))      # barba
+    for x in (128, 172):
+        d.ellipse([x - 7, 113, x + 7, 127], fill=(60, 110, 170))  # ojos azules
+    marcas = {"lx": 128 / 300, "ly": 0.4, "rx": 172 / 300, "ry": 0.4, "mx": 0.5, "my": 0.6}
+    a = R.aspecto_de_imagen(im, marcas)
+    assert a["barba"] and a["peinado"] == 4
+    r, g, b = R._rgb(a["ojos"])
+    assert b > r
+    assert R._lum(a["pelo"]) < 80
+
+
+def test_salon_genera_el_personaje_del_avatar_sin_pegar_la_cara(services):
+    a = M.crear_desde_imagen("Cara", _retrato_png(), "#3366ff")
+    a = M.marcar_cara(a["id"], {"lx": 0.42, "ly": 0.4, "rx": 0.58, "ry": 0.4, "mx": 0.5, "my": 0.57})
+    M.preparar(a["id"])
+    e = M.aspecto_escena(M.cargar(a["id"]))
+    assert "cara" not in e and "figura" not in e            # de cara: se dibuja con sus rasgos
+    assert e["piel"] and e["pelo"] and "ojos" in e
+    b = M.crear_desde_imagen("Cuerpo", _cuerpo_png(), "#3366ff")
+    M.preparar(b["id"])
+    e2 = M.aspecto_escena(M.cargar(b["id"]))
+    assert e2["figura"]["url"].endswith(f"figura.png?v={M.cargar(b['id'])['rev']}")
+    assert (M.carpeta() / b["id"] / "miniaturas" / "figura.png").exists()
+    # un retoque la deja vieja y se rehace
+    M.marcar_cara(b["id"], None)
+    assert "figura" not in (M.aspecto_escena(M.cargar(b["id"])) or {})
+    assert M.hacer_figura(b["id"])["n"] == R.FIGURA_FOTOS

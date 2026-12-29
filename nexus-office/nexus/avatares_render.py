@@ -624,10 +624,14 @@ def aspecto_de_imagen(img: Image.Image, cara: dict | None = None, color: str = "
     # pelo: lo que no es fondo en una franja encima de la frente
     n0 = arr.shape[0]
     fondo_ = _color_borde(arr)
-    ya, yb = int(max(0, (hy - 1.6 * iod) * n0)), int(max(1, (hy - 0.85 * iod) * n0))
+    ya, yb = int(max(0, (hy - 2.0 * iod) * n0)), int(max(1, (hy - 1.0 * iod) * n0))
     xa, xb = int(max(0, (hx - 0.4 * iod) * n0)), int(min(n0, (hx + 0.4 * iod) * n0))
     zona = arr[ya:yb, xa:xb].reshape(-1, 3)
     zona = zona[np.sqrt(((zona - fondo_) ** 2).sum(-1)) > 40] if len(zona) else zona
+    piel_ = np.array(_rgb(a["piel"]), np.float32)
+    if len(zona) > 20:   # la frente no es pelo: se queda lo que mas se aparta de la piel
+        dp = np.sqrt(((zona - piel_) ** 2).sum(-1))
+        zona = zona[np.argsort(dp)[-max(9, len(zona) * 3 // 5):]]
     a["pelo"] = _hex(np.median(zona, axis=0)) if len(zona) > 8 else _muestra(arr, hx, max(0.02, hy - 1.2 * iod), 0.1 * iod)
     # ropa: lo que no es fondo en la franja de abajo, bajo la cabeza
     n = arr.shape[0]
@@ -635,13 +639,66 @@ def aspecto_de_imagen(img: Image.Image, cara: dict | None = None, color: str = "
     y0 = int(min(n - 4, (hy + 1.7 * iod) * n))
     x0, x1 = int(max(0, (hx - 0.28) * n)), int(min(n, (hx + 0.28) * n))
     franja = arr[y0:, x0:x1].reshape(-1, 3)
-    lejos = franja[np.sqrt(((franja - bg) ** 2).sum(-1)) > 40]
-    ropa = _hex(np.median(lejos, axis=0)) if len(lejos) > 20 else _muestra(arr, hx, min(0.95, hy + 2.6 * iod), 0.05)
+    lejos = franja[(np.sqrt(((franja - bg) ** 2).sum(-1)) > 40) & (np.sqrt(((franja - piel_) ** 2).sum(-1)) > 50)]
+    # sin ropa que se distinga (foto de solo la cara, o ropa del color del fondo): la del color del agente
+    ropa = _hex(np.median(lejos, axis=0)) if len(lejos) > 20 else a["ropa"]
     a["ropa"] = ropa
     a["pantalon"] = tono(ropa, -0.35)
     a["fondo"] = _hex(_color_borde(arr))
     a["gafas"] = a["barba"] = a["corbata"] = False
+    if cara_valida(cara):
+        a.update(rasgos_de_imagen(img, cara, a["piel"], a["pelo"]))
     return a
+
+
+def _lum(c) -> float:
+    r, g, b = (_rgb(c) if isinstance(c, str) else c)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def _dist(a, b) -> float:
+    a, b = (_rgb(a) if isinstance(a, str) else a), (_rgb(b) if isinstance(b, str) else b)
+    return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))
+
+
+def rasgos_de_imagen(img: Image.Image, cara: dict, piel: str, pelo: str) -> dict:
+    """Rasgos de la cara marcada para dibujar al mismo personaje en el salon: color de ojos, barba y largo del pelo
+    (corto o melena, mirando si a los lados de la mandibula hay pelo o fondo)."""
+    sq = cuadrado(img, 256)
+    arr = np.asarray(sq, np.float32)
+    n = arr.shape[0]
+    hx, hy, iod = _geometria(cara)
+    out: dict = {}
+    # ojos: lo mas oscuro alrededor de cada marca (el iris), sin la pupila negra
+    iris = []
+    for ex, ey in ((cara["lx"], cara["ly"]), (cara["rx"], cara["ry"])):
+        r = max(2, int(0.1 * iod * n))
+        x, y = int(ex * n), int(ey * n)
+        z = arr[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1].reshape(-1, 3)
+        if len(z):
+            l = z @ np.array([0.299, 0.587, 0.114], np.float32)
+            orden = np.argsort(l)
+            iris.append(z[orden[len(z) // 8: len(z) // 2]])
+    if iris:
+        c = np.median(np.concatenate(iris), axis=0)
+        c = c + (np.array([110, 90, 70], np.float32) - c) * 0.15 if c.max() < 40 else c   # muy oscuro: castaño oscuro
+        out["ojos"] = _hex(c)
+    # barba: la barbilla y las mejillas bajas mucho mas oscuras que la piel y del tono del pelo
+    by = min(0.98, cara["my"] + 0.35 * iod)
+    mb = min(0.98, cara["my"] + 0.2 * iod)
+    zonas = [_muestra(arr, hx, by, 0.12 * iod), _muestra(arr, hx - 0.55 * iod, mb, 0.1 * iod),
+             _muestra(arr, hx + 0.55 * iod, mb, 0.1 * iod)]
+    oscuras = sum(1 for z in zonas if _lum(z) < _lum(piel) * 0.72 and _dist(z, pelo) < _dist(z, piel))
+    out["barba"] = oscuras >= 2
+    # melena: pelo a los dos lados de la mandibula
+    fondo_ = _color_borde(arr)
+    lados = 0
+    for sd in (-1, 1):
+        z = _muestra(arr, hx + sd * 1.25 * iod, hy + 1.0 * iod, 0.12 * iod)
+        if _dist(z, pelo) < 60 and _dist(z, fondo_) > 50 and _dist(z, piel) > 45:
+            lados += 1
+    out["peinado"] = 4 if lados == 2 else (1 if lados == 1 else 0)
+    return out
 
 
 def cara_de_imagen(img: Image.Image, cara: dict | None = None, lado: int = 128) -> Image.Image:
@@ -672,12 +729,18 @@ def cara_de_imagen(img: Image.Image, cara: dict | None = None, lado: int = 128) 
 
 
 def animar_imagen(img: Image.Image, estado: str, cara: dict | None = None, lado: int = LADO, fps: int = FPS,
-                  dur: float = DUR) -> list[Image.Image]:
+                  dur: float = DUR, transparente: bool = False, cada: int = 1) -> list[Image.Image]:
     """Clip de un estado a partir de una imagen: respira solo el personaje (el fondo queda quieto), inclina un poco la
     cabeza al pensar, asiente al crear, se mece al terminar y, con ojos y boca marcados, parpadea y habla."""
     base = cuadrado(img, lado)
     arr = np.asarray(base, np.float32)
     m = mascara(base)
+    if transparente and m.min() >= 0.99:   # no se separa del fondo: busto en un ovalo suave
+        ov = Image.new("L", (lado, lado), 0)
+        ImageDraw.Draw(ov).ellipse([lado * 0.06, lado * 0.04, lado * 0.94, lado * 1.1], fill=255)
+        m = np.asarray(ov.filter(ImageFilter.GaussianBlur(lado / 40)), np.float32) / 255
+    elif transparente and cara_valida(cara):
+        m = _completar_busto(m, cara, lado)
     placa = _placa(base, m) if m.min() < 0.99 else arr
     n = lado
     hx, hy, iod = _geometria(cara)
@@ -689,7 +752,7 @@ def animar_imagen(img: Image.Image, estado: str, cara: dict | None = None, lado:
     ok_cara = cara_valida(cara)
     piel = np.array(_rgb(_muestra(arr, hx, hy + 0.15 * iod, 0.1 * iod)), np.float32) if ok_cara else None
     frames = []
-    for i in range(max(2, int(round(fps * dur)))):
+    for i in range(0, max(2, int(round(fps * dur))), max(1, cada)):
         t = i / fps
         p = pose(estado, t, dur)
         sube = (p["respira"] * 0.006 + p["dy"] * 0.0025)            # fraccion del lado
@@ -708,8 +771,12 @@ def animar_imagen(img: Image.Image, estado: str, cara: dict | None = None, lado:
                     + g(a, y0 + 1, x0) * (1 - fx) * fy + g(a, y0 + 1, x0 + 1) * fx * fy)
         fig = bil(arr)
         mm = bil(m[..., None])
-        out = placa * (1 - mm) + fig * mm
-        im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+        if transparente:   # solo el personaje, con la silueta como transparencia
+            alfa = np.clip((mm[..., 0] - 0.35) / 0.6, 0, 1)
+            im = Image.fromarray(np.dstack([np.clip(fig, 0, 255), alfa * 255]).astype(np.uint8), "RGBA")
+        else:
+            out = placa * (1 - mm) + fig * mm
+            im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
         if ok_cara:
             d = ImageDraw.Draw(im)
             dy_px = -sube * n * (1 - hy)
@@ -732,6 +799,118 @@ def animar_imagen(img: Image.Image, estado: str, cara: dict | None = None, lado:
 
 
 # ------------------------------------------------------------------------------------------------ guardar
+# ------------------------------------------------------------------------------------------------ figura del salon
+FIGURA_FOTOS = 8      # fotogramas por fila
+FIGURA_ALTO = 256     # alto de cada fotograma en pixeles
+
+
+def _completar_busto(m: np.ndarray, cara: dict | None, lado: int) -> np.ndarray:
+    """Si la ropa es del color del fondo (camisa blanca sobre pared blanca) la silueta se queda en la cabeza: se le
+    añaden los hombros y el pecho con la forma de un busto, desde el cuello hasta abajo."""
+    hx, hy, iod = _geometria(cara)
+    cuello = min(0.98, hy + 1.55 * iod)
+    f0 = int(min(lado * 0.97, (cuello + 0.3 * iod) * lado))
+    f1 = int(min(lado, max(f0 + 3, (cuello + 1.3 * iod) * lado)))
+    if float(m[f0:f1, :].mean()) > 0.2:   # justo debajo del cuello ya hay hombros: tiene cuerpo
+        return m
+    ov = Image.new("L", (lado, lado), 0)
+    d = ImageDraw.Draw(ov)
+    y0 = cuello * lado
+    ancho = 2.6 * iod * lado
+    d.polygon([(hx * lado - 0.55 * iod * lado, y0 - 0.2 * iod * lado), (hx * lado + 0.55 * iod * lado, y0 - 0.2 * iod * lado),
+               (hx * lado + ancho, y0 + 0.9 * iod * lado), (hx * lado + ancho * 1.05, lado), (hx * lado - ancho * 1.05, lado),
+               (hx * lado - ancho, y0 + 0.9 * iod * lado)], fill=255)
+    b = np.asarray(ov.filter(ImageFilter.GaussianBlur(lado / 60)), np.float32) / 255
+    return np.maximum(m, b)
+
+
+def _dibujo(frames: list[Image.Image]) -> list[Image.Image]:
+    """Pasa los fotogramas del avatar al estilo del salon: colores mas planos (la misma paleta en todos, para que no
+    parpadeen), sin el grano de la foto y con un trazo oscuro en el contorno, como los personajes dibujados."""
+    if not frames:
+        return frames
+    lisos = [f.convert("RGB").filter(ImageFilter.MedianFilter(5)) for f in frames]
+    pal = lisos[0].quantize(32, method=Image.Quantize.MEDIANCUT)
+    out = []
+    for f, li in zip(frames, lisos):
+        plano = li.quantize(palette=pal, dither=Image.Dither.NONE).convert("RGB")
+        plano = Image.blend(plano, li, 0.5).filter(ImageFilter.SMOOTH)   # tonos planos pero sin manchas
+        alfa = f.getchannel("A").point(lambda v: 255 if v > 110 else 0).filter(ImageFilter.GaussianBlur(0.8))
+        dentro = alfa.filter(ImageFilter.MinFilter(5))
+        trazo = Image.fromarray(np.clip(np.asarray(alfa, np.int16) - np.asarray(dentro, np.int16), 0, 255).astype(np.uint8))
+        plano = Image.composite(Image.new("RGB", plano.size, (38, 26, 24)), plano, trazo.point(lambda v: int(v * 0.8)))
+        plano.putalpha(alfa)
+        out.append(plano)
+    return out
+
+
+def entero(img: Image.Image, cara: dict | None = None) -> tuple[Image.Image, dict | None]:
+    """La imagen original entera en un cuadrado (con el color del fondo a los lados), y las marcas de la cara pasadas
+    del recorte de ``cuadrado`` a ese cuadrado: asi una foto de cuerpo entero no pierde la cabeza ni los pies."""
+    img = img.convert("RGB")
+    w, h = img.size
+    if w == h:
+        return img, cara
+    s = min(w, h)
+    x0, y0 = (w - s) // 2, max(0, min(h - s, int((h - s) * 0.3)))
+    lado = max(w, h)
+    px, py = (lado - w) // 2, (lado - h) // 2
+    fondo = Image.new("RGB", (lado, lado), tuple(int(v) for v in _color_borde(np.asarray(img, np.float32))))
+    fondo.paste(img, (px, py))
+    if not cara_valida(cara):
+        return fondo, cara
+    c2 = dict(cara)
+    for kx, ky in (("lx", "ly"), ("rx", "ry"), ("mx", "my")):
+        c2[kx] = (x0 + cara[kx] * s + px) / lado
+        c2[ky] = (y0 + cara[ky] * s + py) / lado
+    return fondo, c2
+
+
+def figura(img: Image.Image, cara: dict | None = None) -> tuple[Image.Image, dict]:
+    """El personaje del avatar, entero y recortado, para el salon y los despachos: una tira de fotogramas sin fondo
+    (fila 0 en reposo, fila 1 hablando) y donde esta su cabeza. Asi en la sala se ve el mismo personaje del avatar,
+    con su ropa y su cuerpo, respirando y moviendo la boca, y no una cara pegada a un cuerpo dibujado."""
+    lado = 384
+    paso = max(1, int(round(FPS * DUR)) // FIGURA_FOTOS)
+    filas = [_dibujo(animar_imagen(img, e, cara, lado, transparente=True, cada=paso)[:FIGURA_FOTOS])
+             for e in ("idle", "working")]
+    caja = None
+    for fila in filas:
+        for f in fila:
+            b = f.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+            if b:
+                caja = b if caja is None else (min(caja[0], b[0]), min(caja[1], b[1]), max(caja[2], b[2]), max(caja[3], b[3]))
+    caja = caja or (0, 0, lado, lado)
+    w0, h0 = caja[2] - caja[0], caja[3] - caja[1]
+    alto = FIGURA_ALTO
+    ancho = max(8, int(round(w0 * alto / max(1, h0))))
+    tira = Image.new("RGBA", (ancho * FIGURA_FOTOS, alto * 2), (0, 0, 0, 0))
+    for r, fila in enumerate(filas):
+        for c in range(FIGURA_FOTOS):
+            f = fila[c % len(fila)].crop(caja).resize((ancho, alto), Image.LANCZOS)
+            tira.paste(f, (c * ancho, r * alto))
+    hx, hy, iod = _geometria(cara)
+    if not cara_valida(cara):   # sin marcas: la cabeza es lo de arriba de la silueta
+        a0 = np.asarray(filas[0][0].getchannel("A"), np.float32) / 255
+        filas_on = np.where(a0.max(1) > 0.5)[0]
+        if len(filas_on):
+            top, bot = int(filas_on[0]), int(filas_on[-1])
+            fila_c = min(bot, top + int(0.06 * (bot - top)))
+            cols = np.where(a0[fila_c] > 0.5)[0]
+            if len(cols):
+                ancho_c = float(cols[-1] - cols[0] + 1)
+                hx, hy = float(cols.mean()) / lado, (top + ancho_c * 0.6) / lado
+                iod = ancho_c / lado / 2.3
+    meta = {"n": FIGURA_FOTOS, "w": ancho, "h": alto,
+            # centro de la cabeza y su ancho, en fraccion del fotograma
+            "cx": round((hx * lado - caja[0]) / w0, 4), "cy": round((hy * lado - caja[1]) / h0, 4),
+            "cabeza": round(2.3 * iod * lado / w0, 4)}
+    # busto (retrato de cabeza y hombros) o cuerpo entero: con busto el salon dibuja debajo el resto del cuerpo
+    bajo = (caja[3] - hy * lado) / max(1.0, 2.3 * iod * lado)
+    meta["busto"] = bool(bajo < 2.2)
+    return tira, meta
+
+
 # ------------------------------------------------------------------------------------------------ miniaturas
 def formato_miniatura() -> str:
     """WebP si esta Pillow lo sabe escribir (mucho mas ligero); si no, PNG."""

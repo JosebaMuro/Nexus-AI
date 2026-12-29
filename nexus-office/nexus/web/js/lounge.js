@@ -321,8 +321,12 @@
      * una imagen, su cara. Sin avatar se queda el aspecto al azar de siempre. */
     _aplicarAspecto(ch) {
       const A = ch.a.aspecto;
-      ch.aspKey = A ? `${A.avatar}:${A.rev}` : "";
+      ch.aspKey = A ? `${A.avatar}:${A.rev}:${A.figura ? 1 : 0}` : "";
+      ch.fig = null;
       if (!A) return;
+      if (A.figura && A.figura.url) {   // el personaje del avatar entero (foto o paquete), en una tira de fotogramas
+        const im = new Image(); im.decoding = "async"; im.src = A.figura.url; ch.fig = { im, m: A.figura, c: null };
+      }
       if (A.piel) ch.skin = A.piel;
       if (A.pelo) ch.hair = A.pelo;
       if (A.pantalon) ch.pants = A.pantalon;
@@ -334,11 +338,11 @@
     }
     /* sexo de un personaje (agente o usuario): si cambia, se rehace su aspecto */
     _resex(ch) {
-      const A = ch.a.aspecto, key = A ? `${A.avatar}:${A.rev}` : "";
+      const A = ch.a.aspecto, key = A ? `${A.avatar}:${A.rev}:${A.figura ? 1 : 0}` : "";
       if (key !== ch.aspKey) {   // otro avatar (o retocado): se rehace su aspecto
         const fresh = this._makeChar(ch.a);
         Object.assign(ch, { sexo: fresh.sexo, style: fresh.style, skin: fresh.skin, hair: fresh.hair, pants: fresh.pants,
-                            face: fresh.face || null, aspKey: fresh.aspKey, L: null });
+                            face: fresh.face || null, fig: fresh.fig || null, aspKey: fresh.aspKey, L: null });
         return;
       }
       if (A) return;   // con avatar manda su aspecto
@@ -522,6 +526,7 @@
       return { sh, e: { x: sh.x + e.x, y: sh.y + e.y }, h: { x: sh.x + h.x, y: sh.y + h.y } };
     }
     _drawArms(ctx, ch) {
+      if (this._figuraLista(ch)) return;   // los brazos van en la figura del avatar
       const s = ch.s, L = this._look(ch);
       ctx.save(); ctx.translate(ch.x, ch.y); ctx.scale(s, s);
       ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -578,6 +583,8 @@
           ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.ellipse(foot.x + sd * 0.6 - 1.4, foot.y + 1.6, 2, 0.8, 0, 0, 7); ctx.fill();
         }
       }
+      // avatar de foto o paquete de cuerpo entero: su propio personaje en lugar del cuerpo dibujado
+      if (!back && this._figura(ctx, ch)) { ctx.restore(); return; }
       if (!back && !ch.face && [1, 4, 5].includes(ch.style)) {   // melenas detras del cuerpo
         ctx.save(); ctx.translate(P.headX, P.headY); ctx.rotate(P.tilt); this._backHair(ctx, ch, L); ctx.restore();
       }
@@ -655,7 +662,9 @@
       ctx.fill();
     }
 
+    _figuraLista(ch) { return !!(ch.fig && ch.fig.c && !ch.isUser); }
     _drawHead(ctx, ch, back, t) {
+      if (!back && this._figuraLista(ch)) return;   // la cabeza va en la figura del avatar
       const s = ch.s, P = ch.P, L = this._look(ch), st = ch.style;
       ctx.save(); ctx.translate(ch.x + P.headX * s, ch.y + P.headY * s); ctx.rotate(P.tilt); ctx.scale(s, s);
       if (back) this._backHair(ctx, ch, L);
@@ -757,6 +766,36 @@
       ctx.fillStyle = "rgba(255,255,255,.17)"; ctx.beginPath(); ctx.ellipse(-4, -8.6, 3.8, 1.4, -0.35, 0, 7); ctx.fill();
       ctx.restore();
     }
+    /* figura del salon sacada del avatar (avatares_muse.hacer_figura): el personaje entero del avatar, sin fondo, en
+     * una tira (fila 0 en reposo, fila 1 hablando). Se escala por el ancho de su cabeza para que tenga el tamaño de
+     * los demas, se pone con la cabeza donde iria la del personaje dibujado, se mece y se inclina con el, y se recorta
+     * en la cadera (de ahi abajo siguen las piernas y la silla). La tira se sombrea una vez con la luz de la sala. */
+    _figura(ctx, ch) {
+      const F = ch.fig; if (!F || !F.im.complete || !F.im.naturalWidth) return false;
+      const m = F.m, n = m.n || 1;
+      if (!F.c) {
+        const c = document.createElement("canvas"); c.width = F.im.naturalWidth; c.height = F.im.naturalHeight;
+        const x = c.getContext("2d"); x.drawImage(F.im, 0, 0); x.globalCompositeOperation = "source-atop";
+        for (let i = 0; i < n; i++) {
+          const g = x.createLinearGradient(i * m.w, 0, (i + 1) * m.w, 0);
+          g.addColorStop(0, "rgba(255,240,220,.10)"); g.addColorStop(0.5, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(30,15,5,.22)");
+          x.fillStyle = g; x.fillRect(i * m.w, 0, m.w, c.height);
+        }
+        const v = x.createLinearGradient(0, 0, 0, m.h); v.addColorStop(0.55, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(30,15,5,.25)");
+        for (let r = 0; r < 2; r++) { x.save(); x.translate(0, r * m.h); x.fillStyle = v; x.fillRect(0, 0, c.width, m.h); x.restore(); }
+        F.c = c;
+      }
+      const P = ch.P, talk = ch.talk > 0.25 ? 1 : 0;
+      const col = talk ? Math.floor(this.t * 6 + ch.seed) % n : Math.floor((this.t / 4) * n + ch.seed) % n;
+      const k = 21 / Math.max(1, (m.cabeza || 0.5) * m.w);          // unidades por pixel: la cabeza mide como las demas
+      const w = m.w * k, h = m.h * k;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-80, -200, 160, 200 + P.hipY + 5); ctx.clip();
+      ctx.translate(P.headX, P.headY); ctx.rotate(P.tilt * 0.6);
+      ctx.drawImage(F.c, col * m.w, talk * m.h, m.w, m.h, -m.cx * w, -m.cy * h, w, h);
+      ctx.restore();
+      return true;
+    }
     /* la cabeza de un avatar de imagen ya sombreada (luz arriba a la izquierda, sombra abajo a la derecha y un
      * borde de luz del color de la ventana): se prepara una vez en un lienzo aparte, asi dibujarla cuesta un drawImage */
     _cara(ch) {
@@ -845,7 +884,7 @@
         ctx.strokeStyle = "rgba(80,110,170,.45)"; ctx.lineWidth = 0.8;
         for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(lx - 8 * s + i, ly - 3.5 + i * 2.2); ctx.lineTo(lx + 8 * s + i, ly - 3.5 + i * 2.2); ctx.stroke(); }
       }
-      if (ch.sip < 0.35) this._mug(ctx, st.ex + ux * 10 + 17 * s, st.ey + uy * 10 + 10, s, true);
+      if (ch.sip < 0.35 || this._figuraLista(ch)) this._mug(ctx, st.ex + ux * 10 + 17 * s, st.ey + uy * 10 + 10, s, true);
       // cartelito con el nombre
       const name = String(ch.a.name || ch.a.id).split(/\s+/)[0].slice(0, 12).toUpperCase();
       const px = st.ex + ux * 34, py = st.ey + uy * 34 + 14;

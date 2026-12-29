@@ -64,6 +64,8 @@ def registrar(app, S, require_admin) -> None:
         p = M.fichero(aid, rel)
         if p is None:
             raise HTTPException(404, "Fichero no válido")
+        if not p.exists() and rel == "miniaturas/figura.png":   # la figura del salon, si aun no estaba
+            await hilo(M.hacer_figura, aid)
         if not p.exists():
             hecho = await asyncio.to_thread(M.generar_clip, aid, rel)
             if hecho is None or not hecho.exists():

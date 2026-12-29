@@ -55,6 +55,9 @@ ETIQUETAS = {"waking": "despertando", "idle": "en reposo", "connecting": "conect
              "waiting_for_subagents": "esperando a sus ayudantes", "making_something": "creando algo",
              "milestone_level_up": "¡hecho!"}
 CARA_V = 2   # 2: cabeza recortada con la silueta (la 1 era un circulo)
+# rasgos que se sacan de la foto para dibujar al personaje en el salon; 1: + ojos, barba y largo del pelo (4.9.1)
+RASGOS = ("piel", "pelo", "ropa", "pantalon", "ojos", "barba", "peinado")
+RASGOS_V = 1
 # estados que se generan solos (connecting y waiting_for_subagents usan el de respaldo, como en Muse)
 GENERADOS = ["waking", "idle", "working", "making_something", "milestone_level_up"]
 EXT_CLIP = (".mp4", ".webm", ".gif", ".webp", ".mov", ".m4v")
@@ -304,16 +307,68 @@ def avatar_de_agente(agente) -> dict | None:
 
 
 def aspecto_escena(a: dict | None) -> dict | None:
-    """Lo que el salon y los despachos necesitan para dibujar al personaje con la estetica de su avatar."""
+    """Lo que el salon y los despachos necesitan para dibujar al personaje con la estetica de su avatar.
+
+    El personaje se genera a partir del avatar, no se pega su cara: los avatares dibujados se pintan con su aspecto (es
+    el mismo personaje); los de foto de cabeza y hombros, con los rasgos que se sacan de la foto (piel, pelo y su largo,
+    ojos, barba, ropa) en el mismo dibujo que los demas; y los de cuerpo entero (fotos o paquetes) llevan su ``figura``,
+    el propio personaje del avatar recortado, pasado a dibujo y animado."""
     if not a:
         return None
     asp = dict(a.get("aspecto") or {})
-    if not asp:
+    fig = None if _es_dibujo(a) else figura_hecha(a)
+    if not asp and not fig:
+        if a.get("still"):
+            preparar_en_fondo(a["id"])
         return None
     out = {"avatar": a["id"], "rev": a.get("rev", 0), **asp}
-    if a.get("cara"):
-        out["cara"] = f"/api/avatares-animados/{a['id']}/f/cara.png?v={a.get('rev', 0)}"
+    if fig and not fig.get("busto"):
+        out["figura"] = fig   # cuerpo entero: el propio personaje del avatar, pasado a dibujo
+    elif not _es_dibujo(a) and a.get("still"):
+        preparar_en_fondo(a["id"])
     return out
+
+
+def figura_hecha(a: dict) -> dict | None:
+    """La figura del salon si ya esta hecha para la version actual del avatar (url y medidas)."""
+    d = carpeta() / a["id"] / "miniaturas"
+    try:
+        if (d / ".rev").read_text() != str(a.get("rev", 0)):
+            return None
+        meta = json.loads((d / "figura.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not (d / "figura.png").exists():
+        return None
+    return {**meta, "url": f"/api/avatares-animados/{a['id']}/f/miniaturas/figura.png?v={a.get('rev', 0)}"}
+
+
+def hacer_figura(aid: str) -> dict | None:
+    """Crea la figura del salon de un avatar de foto o de paquete: el personaje entero del avatar, sin fondo, en una
+    tira de fotogramas en reposo y hablando (``miniaturas/figura.png`` y ``figura.json``)."""
+    a = cargar(aid)
+    if not a or _es_dibujo(a):
+        return None
+    hecha = figura_hecha(a)
+    if hecha:
+        return hecha
+    img, cara = None, a.get("face")
+    orig = carpeta() / aid / "original.png"
+    if orig.exists():   # la foto entera: si es de cuerpo entero, el recorte cuadrado le quitaria la cabeza o los pies
+        try:
+            img, cara = R.entero(Image.open(orig), cara)
+        except OSError:
+            img = None
+    if img is None:
+        img = _imagen_fija(a)
+    if img is None:
+        return None
+    with _cerrojo(aid):
+        d = _carpeta_mini(a)
+        tira, meta = R.figura(img, cara)
+        R.guardar_miniatura(tira, d / "figura.png")
+        (d / "figura.json").write_text(json.dumps(meta), encoding="utf-8")
+    return figura_hecha(a)
 
 
 # ------------------------------------------------------------------------------------------------ clips bajo demanda
@@ -517,6 +572,17 @@ def preparar(aid: str) -> None:
             if img is not None:
                 _escribir_cara(a, R.cara_de_imagen(img, a.get("face")))
                 a = guardar(a)
+    if a.get("still") and not _es_dibujo(a) and a.get("rasgos_v", 0) < RASGOS_V and R.cara_valida(a.get("face")):
+        with _cerrojo(aid):   # rasgos sacados con una version anterior: se vuelven a mirar en la foto
+            a = cargar(aid) or a
+            img = _imagen_fija(a)
+            if img is not None:
+                sq = R.cuadrado(img, 512)
+                nuevo = R.aspecto_de_imagen(sq, a.get("face"))
+                a["aspecto"] = {**(a.get("aspecto") or {}), **{k: nuevo[k] for k in RASGOS if k in nuevo}}
+                a["rasgos_v"] = RASGOS_V
+                a = guardar(a)
+    hacer_figura(aid)   # primero lo que se ve en el salon
     if _generable(a):
         ext = _ext_generada(a)
         for e in GENERADOS:
@@ -525,13 +591,17 @@ def preparar(aid: str) -> None:
     miniaturas(aid)
 
 
-def preparar_en_fondo(aid: str) -> None:
-    """Pone el avatar en la cola del hilo de fondo (se agrupan los cambios seguidos: espera 1,5 s)."""
+def preparar_en_fondo(aid: str, retraso: float = 1.5) -> None:
+    """Pone el avatar en la cola del hilo de fondo (se agrupan los cambios seguidos: espera 1,5 s). Lo que se pone al
+    arrancar lleva mas retraso, para que lo que se acaba de crear o retocar pase delante."""
     global _hilo
     if not _fondo_activo():
         return
     with _cola_cv:
-        _cola[aid] = (time.time() + 1.5, str(carpeta()))
+        cuando = time.time() + retraso
+        if aid in _cola:
+            cuando = min(cuando, _cola[aid][0])
+        _cola[aid] = (cuando, str(carpeta()))
         if _hilo is None or not _hilo.is_alive():
             _hilo = threading.Thread(target=_trabajar, name="avatares-fondo", daemon=True)
             _hilo.start()
@@ -609,7 +679,8 @@ def marcar_cara(aid: str, marcas: dict | None) -> dict:
                 color = (a.get("aspecto") or {}).get("fondo", "#00f0ff")
                 viejo = a.get("aspecto") or {}
                 nuevo = R.aspecto_de_imagen(sq, a["face"], color)
-                a["aspecto"] = {**viejo, **{k: nuevo[k] for k in ("piel", "pelo", "ropa", "pantalon")}}
+                a["aspecto"] = {**viejo, **{k: nuevo[k] for k in RASGOS if k in nuevo}}
+                a["rasgos_v"] = RASGOS_V
         _borrar_generados(a)
         return guardar(a)
 
@@ -961,8 +1032,8 @@ def predeterminar(config) -> None:
     Ademas, en cada arranque, pone en la cola de fondo los avatares que existan: los que ya tienen sus clips y
     miniaturas no cuestan nada; los de versiones anteriores quedan listos sin esperar a que se abran."""
     try:
-        for a in lista():
-            preparar_en_fondo(a["id"])
+        for i, a in enumerate(lista()):
+            preparar_en_fondo(a["id"], retraso=20 + i)
     except OSError:
         pass
     if config is None or config.get("avatares_animados.chat_puesto", False):
