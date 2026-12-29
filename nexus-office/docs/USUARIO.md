@@ -227,7 +227,9 @@ preparan solos en segundo plano al crear o retocar un avatar, así que el chat y
 
 El **salón** se ve más real: la luz sigue la hora del equipo (mañana, día, atardecer y noche con las lámparas
 encendidas), entra el sol por la ventana con motas de polvo, los personajes proyectan sombras suaves, la mesa refleja
-la ventana y los avatares de foto llevan su cabeza recortada (con el pelo), sombreada con la luz de la sala.
+la ventana y cada personaje se genera a partir de su avatar (4.9.1): con una foto de cara se dibuja con su piel, su
+pelo (y su largo), sus ojos, su barba y su ropa; con una foto de cuerpo entero o un paquete sale el propio personaje
+del avatar pasado a dibujo. Ya no se pega la cara recortada.
 
 ## Lo nuevo de la 4.3
 

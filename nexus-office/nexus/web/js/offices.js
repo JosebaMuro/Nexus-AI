@@ -176,6 +176,7 @@
 
     _drawArms(ctx, ch) {
       super._drawArms(ctx, ch);
+      if (this._figuraLista(ch)) return;
       const s = ch.s;
       const at = (sd) => { const A = this._arm(ch, sd); return { x: ch.x + A.h.x * s, y: ch.y + A.h.y * s }; };
       if (ch.phone > 0.3) {
@@ -192,7 +193,7 @@
 
     _drawHead(ctx, ch, back, t) {
       super._drawHead(ctx, ch, back, t);
-      if (ch.music > 0.3 && !back) {                  // cascos
+      if (ch.music > 0.3 && !back && !this._figuraLista(ch)) {                  // cascos
         const s = ch.s, P = ch.P;
         ctx.save(); ctx.translate(ch.x + P.headX * s, ch.y + P.headY * s); ctx.rotate(P.tilt); ctx.scale(s, s);
         ctx.strokeStyle = "#23252c"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, -1, 12.6, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
