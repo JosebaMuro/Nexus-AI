@@ -647,8 +647,15 @@ body.flat .panel::before, body.flat .panel::after { display: none; }
 .avm-player img, .avm-player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .avm-player .mk { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); pointer-events: none; }
 .avm-player.marcando { cursor: crosshair; outline: 2px dashed var(--accent); }
-.avm-estados { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.avm-estados button.on { border-color: var(--accent); color: var(--accent); }
+.avm-estados { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 8px; }
+.avm-est { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--shade); color: var(--text); cursor: pointer; font: inherit; }
+.avm-est img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; background: #0b0f18; }
+.avm-est span { font-size: .66rem; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avm-est:hover { border-color: var(--line-strong); }
+.avm-est.on { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.avm-minis { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px; }
+.avm-minis .muted { font-size: .75rem; margin-right: 4px; }
+.avm-minis a.btn { text-decoration: none; }
 .avm-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .avm-form label { display: flex; flex-direction: column; gap: 2px; font-size: .75rem; color: var(--muted); }
 .avm-form input[type=color] { width: 100%; height: 30px; padding: 0 2px; border-radius: 6px; border: 1px solid var(--line); background: none; }

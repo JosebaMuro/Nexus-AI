@@ -318,14 +318,14 @@ object Retrato {
         }
     }
 
-    private fun defs(fondo: String) =
+    private fun defs(fondo: String, sinFondo: Boolean = false) =
         "<defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"${tono(fondo, 0.78)}\"/>" +
             "<stop offset=\"1\" stop-color=\"${tono(fondo, 0.42)}\"/></linearGradient>" +
             "<radialGradient id=\"v\" cx=\"0.5\" cy=\"0.4\" r=\"0.75\"><stop offset=\"0.55\" stop-color=\"#000\" stop-opacity=\"0\"/>" +
             "<stop offset=\"1\" stop-color=\"#000\" stop-opacity=\"0.18\"/></radialGradient>" +
             "<filter id=\"s\" x=\"-10%\" y=\"-10%\" width=\"130%\" height=\"130%\"><feDropShadow dx=\"1.2\" dy=\"1.6\" stdDeviation=\"1.4\" flood-opacity=\"0.22\"/></filter>" +
             "<clipPath id=\"k\"><rect width=\"100\" height=\"100\"/></clipPath></defs>" +
-            "<rect width=\"100\" height=\"100\" fill=\"url(#g)\"/><rect width=\"100\" height=\"100\" fill=\"url(#v)\"/>"
+            (if (sinFondo) "" else "<rect width=\"100\" height=\"100\" fill=\"url(#g)\"/><rect width=\"100\" height=\"100\" fill=\"url(#v)\"/>")
 
     /** Un fotograma del personaje (sin fondo): cuerpo, y la cabeza girada y desplazada. */
     private fun fotograma(a: JSONObject, estado: String, t: Double): String {
@@ -341,9 +341,57 @@ object Retrato {
         return L.sb.toString()
     }
 
-    private fun envolver(fondo: String, cuerpo: String) =
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 100 100\" width=\"384\" height=\"384\">" +
-            defs(fondo) + "<g clip-path=\"url(#k)\">" + cuerpo + "</g></svg>"
+    private fun envolver(fondo: String, cuerpo: String, lado: Int = 384, sinFondo: Boolean = false) =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 100 100\" width=\"$lado\" height=\"$lado\">" +
+            defs(fondo, sinFondo) + "<g clip-path=\"url(#k)\">" + cuerpo + "</g></svg>"
+
+    // ------------------------------------------------------------ miniaturas (como avatares_render.fotograma_estado)
+    /** momento de cada clip que mejor lo resume (fraccion de la duracion) */
+    val MOMENTO = mapOf("waking" to 0.55, "idle" to 0.3, "connecting" to 0.3, "working" to 0.42, "waiting_for_subagents" to 0.42,
+        "making_something" to 0.5, "milestone_level_up" to 0.3)
+
+    /** Miniatura del retrato (o de un estado): un fotograma en SVG del lado pedido, con o sin fondo. */
+    fun miniatura(aspecto: JSONObject, estado: String, lado: Int, sinFondo: Boolean): String {
+        val a = normalizar(aspecto, aspecto)
+        val t = if (estado.isEmpty()) 0.0 else DUR * (MOMENTO[estado] ?: 0.3)
+        return envolver(a.optString("fondo", "#00f0ff"), fotograma(a, estado.ifEmpty { "idle" }, t), lado, sinFondo)
+    }
+
+    /** Miniatura de un avatar de imagen; sin fondo, un ovalo de bordes suaves (en el movil no se separa por color). */
+    fun miniaturaImagen(d: ByteArray, lado: Int, sinFondo: Boolean): String {
+        val img = imagenCuadrada(uriDatos(d))
+        val cuerpo = if (!sinFondo) img else
+            "<defs><radialGradient id=\"o\" cx=\"0.5\" cy=\"0.5\" r=\"0.5\"><stop offset=\"0.8\" stop-color=\"#fff\"/>" +
+                "<stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></radialGradient><mask id=\"m\">" +
+                "<ellipse cx=\"50\" cy=\"56\" rx=\"45\" ry=\"54\" fill=\"url(#o)\"/></mask></defs><g mask=\"url(#m)\">$img</g>"
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 100 100\" width=\"$lado\" height=\"$lado\">$cuerpo</svg>"
+    }
+
+    /** Un SVG ya hecho a otro tamano (cambia solo el primer width/height). */
+    fun reescalar(svg: String, lado: Int): String =
+        svg.replaceFirst(Regex("width=\"\\d+\""), "width=\"$lado\"").replaceFirst(Regex("height=\"\\d+\""), "height=\"$lado\"")
+
+    /** Hoja con varias miniaturas (SVG): cada ficha es (svg, nombre, color). */
+    fun hoja(fichas: List<Triple<String, String, String>>, lado: Int = 192, titulo: String = "Agente IA · avatares"): String {
+        val n = max(1, fichas.size)
+        val cols = min(6, max(2, kotlin.math.ceil(kotlin.math.sqrt(n * 1.4)).toInt()))
+        val filas = (n + cols - 1) / cols
+        val m = max(12, lado / 12); val pie = max(26, lado / 6); val cab = max(34, lado / 4)
+        val w = cols * (lado + m) + m; val h = cab + filas * (lado + pie + m) + m
+        fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        val sb = StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"$w\" height=\"$h\" viewBox=\"0 0 $w $h\">")
+        sb.append("<rect width=\"$w\" height=\"$h\" fill=\"#f4f1ea\"/><text x=\"$m\" y=\"${cab - 8}\" font-family=\"sans-serif\" font-size=\"${max(16, lado / 7)}\" fill=\"#2a2f3a\">${esc(titulo)}</text>")
+        fichas.forEachIndexed { i, (svg, nombre, color) ->
+            val x = m + (i % cols) * (lado + m); val y = cab + m + (i / cols) * (lado + pie + m)
+            val uri = "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(svg.toByteArray())
+            sb.append("<rect x=\"${x - 3}\" y=\"${y - 3}\" width=\"${lado + 6}\" height=\"${lado + pie + 3}\" rx=\"10\" fill=\"#fff\" stroke=\"#e2ddd2\"/>")
+            sb.append("<rect x=\"$x\" y=\"$y\" width=\"$lado\" height=\"$lado\" fill=\"${tono(color, 0.82)}\"/>")
+            sb.append("<image href=\"$uri\" xlink:href=\"$uri\" x=\"$x\" y=\"$y\" width=\"$lado\" height=\"$lado\"/>")
+            sb.append("<rect x=\"$x\" y=\"${y + lado}\" width=\"$lado\" height=\"3\" fill=\"${esc(color)}\"/>")
+            sb.append("<text x=\"${x + lado / 2}\" y=\"${y + lado + pie - 8}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"${max(12, lado / 11)}\" fill=\"#2a2f3a\">${esc(nombre.take(22))}</text>")
+        }
+        return sb.append("</svg>").toString()
+    }
 
     /** Imagen fija del retrato. */
     fun fija(aspecto: JSONObject): String { val a = normalizar(aspecto, aspecto); return envolver(a.optString("fondo", "#00f0ff"), fotograma(a, "idle", 0.0)) }
@@ -527,7 +575,63 @@ class Avatares(private val n: Nucleo) {
             "estados" to estados, "propios" to JSONArray(a.optJSONObject("states")?.keys()?.asSequence()?.sorted()?.toList() ?: emptyList<String>()),
             "oscuros" to JSONArray(a.optJSONObject("dark")?.keys()?.asSequence()?.sorted()?.toList() ?: emptyList<String>()),
             "aspecto" to (a.optJSONObject("aspecto") ?: JSONObject()), "marcas" to (a.optJSONObject("face") ?: JSONObject.NULL),
-            "creado" to a.optLong("created"))
+            "creado" to a.optLong("created"),
+            "miniatura" to urlMini(aid, rev, 96), "miniatura2x" to urlMini(aid, rev, 192), "recorte" to urlMini(aid, rev, 512, recorte = true),
+            "miniaturas" to JSONObject().also { o -> ESTADOS.forEach { o.put(it, urlMini(aid, rev, 192, it)) } })
+    }
+
+    // ------------------------------------------------------------ miniaturas (SVG: en el movil no hay Pillow)
+    fun urlMini(aid: String, rev: Long, lado: Int, estado: String = "", recorte: Boolean = false) =
+        "/api/avatares-animados/$aid/miniatura?lado=$lado" + (if (estado.isNotEmpty()) "&estado=$estado" else "") +
+            (if (recorte) "&recorte=1" else "") + "&v=$rev"
+
+    fun miniatura(aid: String, lado: Int = 96, estado: String = "", recorte: Boolean = false): String {
+        if (estado.isNotEmpty() && estado !in ESTADOS) throw IllegalArgumentException("Estado desconocido")
+        val a = exigir(aid)
+        val l = lado.coerceIn(48, 512)
+        val asp = a.optJSONObject("aspecto")
+        if (a.optString("origen") in setOf("agente", "retrato") && !a.optBoolean("imagen_propia") && asp != null && asp.length() > 0)
+            return Retrato.miniatura(asp, estado, l, recorte)
+        val still = a.optString("still")
+        val f = (if (still.isNotEmpty()) fichero(aid, still) else null)?.takeIf { it.exists() } ?: falla(404, "No hay imagen para la miniatura")
+        return if (f.name.endsWith(".svg")) Retrato.reescalar(f.readText(), l) else Retrato.miniaturaImagen(f.readBytes(), l, recorte)
+    }
+
+    /** ZIP con las miniaturas (SVG) de varios avatares y una hoja con todas. */
+    fun zipMiniaturas(ids: List<String>, lado: Int, nombres: Map<String, String> = emptyMap(), colores: Map<String, String> = emptyMap()): ByteArray {
+        val bos = ByteArrayOutputStream()
+        val fichas = ArrayList<Triple<String, String, String>>()
+        ZipOutputStream(bos).use { z ->
+            fun poner(nombre: String, datos: ByteArray) { z.putNextEntry(ZipEntry(nombre)); z.write(datos); z.closeEntry() }
+            for (aid in ids) {
+                val a = cargar(aid) ?: continue
+                val nombre = nombres[aid] ?: a.optString("name", aid)
+                val c = plano(nombre).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { aid }
+                val mini = try { miniatura(aid, lado) } catch (_: Exception) { continue }
+                poner("$c/$c-$lado.svg", mini.toByteArray())
+                val rec = miniatura(aid, 512, recorte = true)
+                poner("$c/$c-recorte.svg", rec.toByteArray())
+                for (e in GENERADOS) poner("$c/estados/$e.svg", miniatura(aid, 192, e).toByteArray())
+                fichas.add(Triple(rec, nombre, colores[aid] ?: a.optJSONObject("aspecto")?.optString("fondo", "#00f0ff") ?: "#00f0ff"))
+            }
+            if (fichas.isNotEmpty()) poner("hoja.svg", Retrato.hoja(fichas).toByteArray())
+            poner("LEEME.txt", ("Miniaturas de los avatares de Agente IA (app Kotlin: en SVG).\n\n<nombre>-<lado>.svg  miniatura con su fondo\n" +
+                "<nombre>-recorte.svg  sin fondo\nestados/<estado>.svg  un fotograma de cada estado\nhoja.svg  todos juntos\n").toByteArray())
+        }
+        return bos.toByteArray()
+    }
+
+    private fun seleccion(ids: String, agentes: Boolean): Triple<List<String>, Map<String, String>, Map<String, String>> {
+        if (agentes || ids.isEmpty()) {
+            val orden = ArrayList<String>(); val nombres = HashMap<String, String>(); val colores = HashMap<String, String>()
+            for (ag in todosAgentes()) {
+                val a = deAgente(ag) ?: continue; val id = a.getString("id")
+                if (id !in nombres) { orden.add(id); nombres[id] = ag.optString("name"); colores[id] = ag.optString("color") }
+            }
+            if (!agentes) lista().map { it.getString("id") }.filter { it !in nombres }.forEach { orden.add(it) }
+            return Triple(orden, nombres, colores)
+        }
+        return Triple(ids.split(",").filter { idValido(it) }, emptyMap(), emptyMap())
     }
 
     // ------------------------------------------------------------ crear
@@ -965,7 +1069,7 @@ class Avatares(private val n: Nucleo) {
                 "icono" to it.optString("icon"), "avatar" to asignados[it.optString("id")], "elegido" to it.optString("avatar")) }),
             "ia" to n.config.texto("avatares_animados.ia"), "yo" to n.config.texto("avatares_animados.yo"),
             "estados" to JSONArray(ESTADOS), "etiquetas" to JSONObject(ETIQUETAS), "respaldo" to JSONObject(RESPALDO), "formato" to "svg",
-            "conjuntos" to JSONArray(Retrato.CONJUNTOS), "pieles" to JSONArray(Retrato.PIELES), "pelos" to JSONArray(Retrato.PELOS), "ffmpeg" to false)
+            "conjuntos" to JSONArray(Retrato.CONJUNTOS), "pieles" to JSONArray(Retrato.PIELES), "pelos" to JSONArray(Retrato.PELOS), "ffmpeg" to false, "miniaturas" to true)
     }
 
     private fun asignar(aid: String, quien: String) {
@@ -1028,6 +1132,32 @@ class Avatares(private val n: Nucleo) {
             val d = p.json(); if (!d.has("quien")) falla(422, "Falta «quien»")
             asignar(d.optString("avatar"), d.optString("quien")); estado()
         }
+        s.get("/api/avatares-animados/miniaturas.zip") { p ->
+            val ag = p.query["agentes"] in setOf("1", "true")
+            val (orden, nombres, colores) = seleccion(p.query["ids"].orEmpty(), ag)
+            if (orden.isEmpty()) falla(404, "No hay avatares")
+            val lado = (p.query["lado"]?.toIntOrNull() ?: 256).coerceIn(48, 512)
+            Respuesta(200, "application/zip", zipMiniaturas(orden, lado, nombres, colores),
+                mapOf("Content-Disposition" to "attachment; filename=\"${if (ag) "miniaturas-agentes.zip" else "miniaturas-avatares.zip"}\""))
+        }
+        s.get("/api/avatares-animados/hoja.png") { p ->
+            // en el movil la hoja sale en SVG (la misma ruta que el escritorio)
+            val (orden, nombres, colores) = seleccion(p.query["ids"].orEmpty(), p.query["agentes"] !in setOf("0", "false"))
+            val fichas = orden.mapNotNull { aid ->
+                val a = cargar(aid) ?: return@mapNotNull null
+                val svg = try { miniatura(aid, 512, recorte = true) } catch (_: Exception) { return@mapNotNull null }
+                Triple(svg, nombres[aid] ?: a.optString("name", aid), colores[aid] ?: a.optJSONObject("aspecto")?.optString("fondo", "#00f0ff") ?: "#00f0ff")
+            }
+            if (fichas.isEmpty()) falla(404, "No hay avatares")
+            Respuesta(200, "image/svg+xml", Retrato.hoja(fichas, (p.query["lado"]?.toIntOrNull() ?: 192).coerceIn(64, 384)).toByteArray())
+        }
+        s.get("/api/avatares-animados/{aid}/miniatura") { p ->
+            val svg = miniatura(p.p("aid"), p.query["lado"]?.toIntOrNull() ?: 96, p.query["estado"].orEmpty(), p.query["recorte"] in setOf("1", "true"))
+            val cab = HashMap(mapOf("Cache-Control" to "public, max-age=86400"))
+            if (p.query["descargar"] in setOf("1", "true")) cab["Content-Disposition"] = "attachment; filename=\"${p.p("aid")}-miniatura.svg\""
+            Respuesta(200, "image/svg+xml", svg.toByteArray(), cab)
+        }
+        s.post("/api/avatares-animados/{aid}/miniaturas") { p -> jo("avatar" to resumen(exigir(p.p("aid")))) }
         s.get("/api/avatares-animados/{aid}/exportar") { p ->
             val (nombre, datos) = exportar(p.p("aid"))
             Respuesta(200, "application/zip", datos, mapOf("Content-Disposition" to "attachment; filename=\"$nombre\""))

@@ -60,6 +60,32 @@ barba, pendientes, corbata y fondo. Con eso se dibuja al agente en el salón y e
 Los clips se generan la primera vez que se ven, sin IA y sin conexión: en MP4 H.264 si hay `ffmpeg` en el equipo y si
 no en GIF (`avatares_animados.formato`: `auto`, `mp4` o `gif`).
 
+## Miniaturas
+
+Cada avatar tiene sus miniaturas, que se hacen una vez y se guardan en `miniaturas/` dentro de su paquete hasta que el
+avatar cambia:
+
+- la del avatar (96 y 192 px en WebP para las listas; 256 o 512 px en PNG para descargar);
+- la **recortada sin fondo** (PNG transparente de 512 px): en los dibujados sale tal cual, en los de foto se separa el
+  personaje del fondo por color;
+- una **por estado**, con el momento que mejor lo resume (en los de foto, un fotograma de su clip).
+
+En el editor, las miniaturas de los estados sustituyen a los botones (pulsa una para ver su clip) y debajo están
+*256 PX*, *512 PX*, *SIN FONDO* y *TODAS (.zip)*. En la pestaña, *VER HOJA* abre una hoja con la miniatura y el nombre
+de cada agente y *DESCARGAR TODAS (.zip)* baja las de todos los agentes con la hoja (`hoja.png`).
+
+**En segundo plano**: al crear o retocar un avatar (y al arrancar, para los que vengan de versiones anteriores) un
+hilo deja hechos sus clips y sus miniaturas. Dibujar un clip cuesta ahora menos de la mitad (el cuerpo se dibuja una vez
+por clip, las caras repetidas salen de una caché y solo se gira la cabeza). `NEXUS_AVATARES_FONDO=0` lo desactiva.
+
+## El salón y los despachos
+
+El salón sigue la hora del equipo: mañana, día, atardecer (lámparas a media luz) y noche (estrellas y luna en la
+ventana, lámparas encendidas que iluminan por encima del tinte). Entra el sol por la ventana con motas de polvo, la
+pared se oscurece hacia la esquina y el suelo, el barniz del suelo y de la mesa refleja la luz y cada personaje
+proyecta una sombra suave alejada de la ventana. Los avatares de foto llevan su **cabeza recortada** con la silueta
+(pelo incluido, sin el círculo de antes) y sombreada con la luz de la sala. Con *bajo consumo* solo queda el tinte.
+
 ## En el chat
 
 *AVATARES > USAR EN EL CHAT* (o *Ajustes > Avatar > Avatar animado*) pone en el hueco del avatar el del agente que
@@ -83,6 +109,10 @@ contesta: despierta al abrir, piensa mientras escribe, «crea algo» con las her
 | `POST /api/avatares-animados/{id}/imagen` | cambiar la imagen fija |
 | `POST`/`DELETE /api/avatares-animados/{id}/clip/{estado}` | clip propio de un estado (`oscuro`) |
 | `POST /api/avatares-animados/asignar` | `avatar` y `quien`: `agente:<id>`, `ia` o `yo` |
+| `GET /api/avatares-animados/{id}/miniatura` | `lado`, `estado`, `recorte=1` (sin fondo), `formato` (`png`, `webp`, `jpg`), `descargar=1` |
+| `POST /api/avatares-animados/{id}/miniaturas` | hace todas las de un avatar |
+| `GET /api/avatares-animados/miniaturas.zip` | `ids=a,b` o `agentes=1` (por defecto todos), `lado` |
+| `GET /api/avatares-animados/hoja.png` | hoja con la miniatura y el nombre de cada agente (`ids`, `lado`, `recorte`) |
 | `GET /api/avatares-animados-escena` | aspecto de cada agente para el salón y los despachos |
 
 `GET /api/lounge` incluye `aspecto` en cada agente y `yo`. Son ajustes de aspecto y no piden modo administrador, salvo `importar-carpeta` (lee carpetas del equipo).

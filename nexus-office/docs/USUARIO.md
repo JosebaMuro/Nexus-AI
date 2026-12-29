@@ -220,6 +220,15 @@ por estado (despertando, en reposo, pensando, esperando a sus ayudantes, creando
 petición a la IA, e importas o exportas paquetes Muse (.zip). El agente se ve con la **estética de su avatar** en el
 chat, en su despacho y en la sala de reuniones del salón. Ver [AVATARES-ANIMADOS.md](AVATARES-ANIMADOS.md).
 
+**Miniaturas** (4.9): cada avatar tiene su miniatura, una por estado y otra **recortada sin fondo** (PNG
+transparente). En el editor las descargas a 256 o 512 px, sin fondo o todas en un ZIP; en *AVATARES > Miniaturas de
+los agentes* ves una **hoja** con todos o te bajas el ZIP con las de todos los agentes. Los clips y las miniaturas se
+preparan solos en segundo plano al crear o retocar un avatar, así que el chat y el editor ya no esperan.
+
+El **salón** se ve más real: la luz sigue la hora del equipo (mañana, día, atardecer y noche con las lámparas
+encendidas), entra el sol por la ventana con motas de polvo, los personajes proyectan sombras suaves, la mesa refleja
+la ventana y los avatares de foto llevan su cabeza recortada (con el pelo), sombreada con la luz de la sala.
+
 ## Lo nuevo de la 4.3
 
 - **Turnos de modelos** (Sistema): si la memoria no da para todos los modelos a la vez, se cargan según el paso del

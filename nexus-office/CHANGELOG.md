@@ -1,5 +1,35 @@
 # Cambios
 
+## Agente IA 4.9.0: miniaturas de los avatares y un salón más real (2026-12-29)
+
+### Miniaturas
+
+- Cada avatar tiene su **miniatura**, una **por estado** y otra **recortada sin fondo** (PNG transparente). En el
+  editor se descargan a 256 o 512 px, sin fondo o todas en un ZIP; las de los estados sustituyen a los botones.
+- *AVATARES > Miniaturas de los agentes*: **hoja** con la miniatura y el nombre de cada agente y **ZIP** con las de
+  todos (con la hoja). Rutas `/{id}/miniatura`, `/{id}/miniaturas`, `miniaturas.zip` y `hoja.png`.
+- Las listas (pestaña AVATARES y tarjetas de AGENTES) cargan miniaturas ligeras de 96/192 px en lugar de la imagen
+  grande.
+- La app Kotlin sirve las mismas rutas; allí las miniaturas, el ZIP y la hoja salen en SVG (en el móvil no hay
+  Pillow) y el recorte de las fotos es un óvalo difuminado.
+
+### Más rápido
+
+- Un clip dibujado tarda menos de la mitad: el cuerpo se dibuja una vez por clip, las caras repetidas salen de una
+  caché, solo se gira el recorte de la cabeza y lo semitransparente se mezcla solo en su caja.
+- Los clips y las miniaturas se preparan **en segundo plano** al crear o retocar un avatar y, al arrancar, los de
+  versiones anteriores: abrir el chat o el editor ya no espera a que se generen.
+
+### Un salón más real
+
+- La luz sigue la **hora del equipo**: mañana, día, atardecer y noche (estrellas y luna en la ventana, apliques
+  encendidos que iluminan la sala y la mesa).
+- Rayo de sol por la ventana con **motas de polvo**, oclusión en las esquinas y junto al suelo, brillo del barniz,
+  **reflejo** de la ventana en la mesa y **sombras suaves** de cada personaje alejadas de la ventana; viñeta suave.
+- Los avatares de foto llevan su **cabeza recortada** con la silueta (pelo incluido, sin el círculo con borde),
+  sombreada con la luz de la sala; las caras de versiones anteriores se recortan otra vez solas.
+- Los despachos comparten las sombras y el tinte de la hora. Con *bajo consumo* solo queda el tinte.
+
 ## Agente IA 4.8.0: app Kotlin completa, Efesto en Herrero y avatares más a mano (2026-12-28)
 
 ### App Android en Kotlin (fase 4: ya no queda nada pendiente)

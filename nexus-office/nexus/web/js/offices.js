@@ -41,7 +41,7 @@
       const bg = this.bg || (this.bg = document.createElement("canvas")); bg.width = this.c.width; bg.height = this.c.height;
       const b = bg.getContext("2d");
       b.fillStyle = "#11161f"; b.fillRect(0, 0, bg.width, bg.height);
-      this.bgHour = new Date().getHours();
+      this.bgHour = this.hora = new Date().getHours(); this.luz = U.luzDelDia(this.bgHour); this.motas = false; this.sinVineta = true;
       (this.agents || []).forEach((a, i) => {
         const cx = (i % this.cols) * CW, cy = Math.floor(i / this.cols) * CH;
         b.setTransform(this.d * this.sc, 0, 0, this.d * this.sc, this.d * this.sc * cx, this.d * this.sc * cy);
@@ -229,6 +229,7 @@
         U.drawPlumbob(ctx, ch.x + ch.P.headX * ch.s, U.headTop(ch) - 13 * ch.s + Math.sin(this.t * 2 + ch.seed) * 1.6, ch.s * 0.8, this.t * 1.4 + ch.seed, col, ch.talk);
       }
       for (const p of this.pops) this._drawBulb(ctx, p);
+      this._ambiente(ctx);
       ctx.setTransform(d, 0, 0, d, 0, 0);
       this._drawBubbles(ctx, dt);
     }

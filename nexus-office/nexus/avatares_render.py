@@ -213,26 +213,30 @@ def pose(estado: str, t: float, dur: float = DUR) -> dict:
 class _Lienzo:
     """Dibujo en unidades de 0 a 100 sobre un lienzo de ``lado * SS`` pixeles."""
 
-    def __init__(self, lado: int):
+    def __init__(self, lado: int, alto: float = 1.0):
         self.W = lado * SS
         self.u = self.W / 100.0
-        self.im = Image.new("RGBA", (self.W, self.W), (0, 0, 0, 0))
+        self.im = Image.new("RGBA", (self.W, int(self.W * alto)), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.im)
 
     def _b(self, x0, y0, x1, y1):
         u = self.u
         return [x0 * u, y0 * u, x1 * u, y1 * u]
 
-    def _translucido(self, dibujo) -> None:
-        """ImageDraw sustituye los pixeles: lo semitransparente se dibuja aparte y se mezcla encima."""
-        capa = Image.new("RGBA", self.im.size, (0, 0, 0, 0))
-        dibujo(ImageDraw.Draw(capa))
-        self.im.alpha_composite(capa)
+    def _translucido(self, caja, dibujo) -> None:
+        """ImageDraw sustituye los pixeles: lo semitransparente se dibuja aparte (solo su caja) y se mezcla encima."""
+        x0, y0 = max(0, int(caja[0]) - 2), max(0, int(caja[1]) - 2)
+        x1, y1 = min(self.im.width, int(caja[2]) + 3), min(self.im.height, int(caja[3]) + 3)
+        if x1 <= x0 or y1 <= y0:
+            return
+        capa = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        dibujo(ImageDraw.Draw(capa), [caja[0] - x0, caja[1] - y0, caja[2] - x0, caja[3] - y0])
+        self.im.alpha_composite(capa, dest=(x0, y0))
 
     def elipse(self, cx, cy, rx, ry, color, a=1.0):
         caja = self._b(cx - rx, cy - ry, cx + rx, cy + ry)
         if a < 1:
-            self._translucido(lambda d: d.ellipse(caja, fill=_rgba(color, a)))
+            self._translucido(caja, lambda d, c: d.ellipse(c, fill=_rgba(color, a)))
         else:
             self.d.ellipse(caja, fill=_rgba(color, a))
 
@@ -253,7 +257,7 @@ class _Lienzo:
     def cuerda(self, cx, cy, rx, ry, a0, a1, color, a=1.0):
         caja = self._b(cx - rx, cy - ry, cx + rx, cy + ry)
         if a < 1:
-            self._translucido(lambda d: d.chord(caja, a0, a1, fill=_rgba(color, a)))
+            self._translucido(caja, lambda d, c: d.chord(c, a0, a1, fill=_rgba(color, a)))
         else:
             self.d.chord(caja, a0, a1, fill=_rgba(color, a))
 
@@ -423,26 +427,78 @@ def _pelo_delante(L: _Lienzo, a: dict, st: int, cx: float, cy: float) -> None:
     L.elipse(cx - 6.5, cy - 14.5, 5.8, 2.0, "#ffffff", a=0.16)   # brillo
 
 
+def _capa_cuerpo(a: dict, lado: int) -> Image.Image:
+    L = _Lienzo(lado, alto=1.12)   # mas alto que el cuadro: al subir con la respiracion no asoma el borde
+    _cuerpo(L, a, dy=0.0, dx=0.0)
+    return L.im
+
+
+def _capa_cabeza(a: dict, p: dict, lado: int) -> tuple[Image.Image, tuple[int, int]]:
+    """La cabeza recortada a su caja (rotar solo eso es mucho mas rapido que rotar el lienzo entero)."""
+    L = _Lienzo(lado)
+    _cabeza(L, a, p)
+    caja = L.im.getbbox() or (0, 0, 1, 1)
+    return L.im.crop(caja), (caja[0], caja[1])
+
+
+def _clave_cara(p: dict) -> tuple:
+    # pasos de 1/20: a 384 px no se distinguen y las caras repetidas salen de la cache
+    return tuple(round(p[k] * 20) for k in ("ojos", "boca", "sonrisa", "mirada", "mirada_y", "ceja"))
+
+
 def pintar(aspecto: dict, estado: str = "idle", t: float = 0.0, lado: int = LADO, fondo: Image.Image | None = None,
-           dur: float = DUR) -> Image.Image:
-    """Un fotograma del retrato del personaje (RGB, ``lado`` x ``lado``)."""
+           dur: float = DUR, cache: dict | None = None, transparente: bool = False) -> Image.Image:
+    """Un fotograma del retrato del personaje (RGB, ``lado`` x ``lado``; RGBA sin fondo si ``transparente``).
+
+    ``cache`` (un dict que se pasa entre fotogramas de un mismo clip) guarda el cuerpo, que solo se desplaza, y cada
+    expresion de la cara ya dibujada: un clip de 48 fotogramas dibuja el cuerpo una vez y unas pocas caras."""
     a = normalizar_aspecto(aspecto, aspecto)
     p = pose(estado, t, dur)
-    base = fondo if fondo is not None else _fondo(lado, a.get("fondo", "#00f0ff"))
+    cache = {} if cache is None else cache
     respira = p["respira"]
-    cuerpo = _Lienzo(lado)
-    _cuerpo(cuerpo, a, dy=respira * 0.7 + p["dy"] * 0.35, dx=p["dx"] * 0.4)
-    cab = _Lienzo(lado)
-    _cabeza(cab, a, p)
-    img = cuerpo.im
+    u = lado * SS / 100.0
+    W = lado * SS
+    if cache.get("lado") != lado:
+        cache.clear()
+        cache["lado"] = lado
+    cuerpo = cache.get("cuerpo")
+    if cuerpo is None:
+        cuerpo = cache["cuerpo"] = _capa_cuerpo(a, lado)
+    clave = _clave_cara(p)
+    caras = cache.setdefault("caras", {})
+    cab = caras.get(clave)
+    if cab is None:
+        if len(caras) > 64:
+            caras.clear()
+        cab = caras[clave] = _capa_cabeza(a, p, lado)
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    dyc, dxc = respira * 0.7 + p["dy"] * 0.35, p["dx"] * 0.4
+    img.alpha_composite(cuerpo, dest=(int(round(dxc * u)), int(round(dyc * u))) if dxc * u > -0.5 and dyc * u > -0.5
+                        else (0, 0), source=(max(0, -int(round(dxc * u))), max(0, -int(round(dyc * u)))))
+    cabeza, (hx, hy) = cab
     giro = math.degrees(p["giro"])
-    W = cab.W
-    cabeza = cab.im
     if abs(giro) > 0.05:
-        cabeza = cabeza.rotate(giro, resample=Image.BICUBIC, center=(W * 0.5, W * 0.6))
-    desp = (int(round(p["dx"] * cab.u)), int(round((p["dy"] + respira * 0.45) * cab.u)))
-    img.alpha_composite(cabeza, dest=(max(0, desp[0]), max(0, desp[1])), source=(max(0, -desp[0]), max(0, -desp[1])))
-    img = img.resize((lado, lado), Image.LANCZOS)
+        # se gira el recorte sobre su centro y se recoloca para que el cuello (50 % / 60 %) no se mueva
+        cx, cy = W * 0.5 - hx, W * 0.6 - hy
+        ox, oy = cabeza.width / 2, cabeza.height / 2
+        rot = cabeza.rotate(giro, resample=Image.BILINEAR, expand=True)
+        t_ = math.radians(giro)
+        px, py = cx - ox, cy - oy
+        nx = rot.width / 2 + px * math.cos(t_) + py * math.sin(t_)
+        ny = rot.height / 2 - px * math.sin(t_) + py * math.cos(t_)
+        hx, hy = int(round(hx + cx - nx)), int(round(hy + cy - ny))
+        cabeza = rot
+    dx = int(round(p["dx"] * u)) + hx
+    dy = int(round((p["dy"] + respira * 0.45) * u)) + hy
+    sx, sy = max(0, -dx), max(0, -dy)
+    if sx < cabeza.width and sy < cabeza.height:
+        img.alpha_composite(cabeza, dest=(max(0, dx), max(0, dy)), source=(sx, sy))
+    img = img.reduce(SS) if SS > 1 else img
+    if transparente:
+        return img
+    base = fondo if fondo is not None else cache.get("fondo")
+    if base is None:
+        base = cache["fondo"] = _fondo(lado, a.get("fondo", "#00f0ff"))
     out = base.copy()
     # sombra suave del personaje sobre el fondo
     sombra = Image.new("RGBA", out.size, (0, 0, 0, 0))
@@ -456,10 +512,10 @@ def clip_retrato(aspecto: dict, estado: str, lado: int = LADO, fps: int = FPS, d
     a = normalizar_aspecto(aspecto, aspecto)
     fondo = _fondo(lado, a.get("fondo", "#00f0ff"))
     n = max(2, int(round(fps * dur)))
-    return [pintar(a, estado, i / fps, lado, fondo, dur) for i in range(n)]
+    cache: dict = {}
+    return [pintar(a, estado, i / fps, lado, fondo, dur, cache) for i in range(n)]
 
 
-# ------------------------------------------------------------------------------------------------ imagen propia
 def cuadrado(img: Image.Image, lado: int = LADO) -> Image.Image:
     """Recorte cuadrado centrado (un poco por arriba: en los retratos la cara esta en la mitad superior)."""
     img = img.convert("RGBA")
@@ -589,16 +645,29 @@ def aspecto_de_imagen(img: Image.Image, cara: dict | None = None, color: str = "
 
 
 def cara_de_imagen(img: Image.Image, cara: dict | None = None, lado: int = 128) -> Image.Image:
-    """Recorte redondo de la cabeza (PNG con transparencia) que el salon dibuja en lugar de la cara."""
+    """Recorte de la cabeza (PNG con transparencia) que el salon y los despachos dibujan en lugar de la cara.
+
+    Se recorta con la silueta del personaje (pelo incluido) y un ovalo de bordes suaves que deja fuera los hombros:
+    asi la cabeza se integra en el cuerpo dibujado, sin el circulo con borde de antes. Si el fondo no se distingue
+    del personaje queda solo el ovalo difuminado."""
     sq = cuadrado(img, 512).convert("RGBA")
     hx, hy, iod = _geometria(cara)
     r = max(0.12, 1.55 * iod)
     cx, cy = hx * 512, (hy - 0.2 * iod) * 512
     rp = r * 512
-    rec = sq.crop((int(cx - rp), int(cy - rp), int(cx + rp), int(cy + rp))).resize((lado, lado), Image.LANCZOS)
-    m = Image.new("L", (lado * 4, lado * 4), 0)
-    ImageDraw.Draw(m).ellipse([2, 2, lado * 4 - 2, lado * 4 - 2], fill=255)
-    rec.putalpha(m.resize((lado, lado), Image.LANCZOS))
+    caja = (int(cx - rp), int(cy - rp), int(cx + rp), int(cy + rp))
+    rec = sq.crop(caja).resize((lado, lado), Image.LANCZOS)
+    k = 4
+    ov = Image.new("L", (lado * k, lado * k), 0)
+    ImageDraw.Draw(ov).ellipse([lado * k * 0.1, lado * k * 0.02, lado * k * 0.9, lado * k * 0.98], fill=255)
+    ov = ov.resize((lado, lado), Image.LANCZOS).filter(ImageFilter.GaussianBlur(lado / 28))
+    sil = mascara(sq)
+    alfa = np.asarray(ov, np.float32) / 255
+    if sil.mean() < 0.999:   # hay fondo distinguible: manda la silueta
+        ms = Image.fromarray((sil * 255).astype(np.uint8)).crop(caja).resize((lado, lado), Image.LANCZOS)
+        sil_c = np.clip((np.asarray(ms, np.float32) / 255 - 0.45) / 0.5, 0, 1)   # sin el halo del color de fondo
+        alfa = np.minimum(alfa * 1.25, sil_c)
+    rec.putalpha(Image.fromarray(np.clip(alfa * 255, 0, 255).astype(np.uint8)))
     return rec
 
 
@@ -663,6 +732,127 @@ def animar_imagen(img: Image.Image, estado: str, cara: dict | None = None, lado:
 
 
 # ------------------------------------------------------------------------------------------------ guardar
+# ------------------------------------------------------------------------------------------------ miniaturas
+def formato_miniatura() -> str:
+    """WebP si esta Pillow lo sabe escribir (mucho mas ligero); si no, PNG."""
+    try:
+        from PIL import features
+        return "webp" if features.check("webp") else "png"
+    except Exception:  # noqa: BLE001
+        return "png"
+
+
+def guardar_miniatura(img: Image.Image, destino: Path) -> Path:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_name(destino.name + ".tmp")
+    if destino.suffix == ".webp":
+        img.save(tmp, "WEBP", quality=86, method=4)
+    elif destino.suffix in (".jpg", ".jpeg"):
+        img.convert("RGB").save(tmp, "JPEG", quality=88, optimize=True)
+    else:
+        img.save(tmp, "PNG", optimize=True)
+    tmp.replace(destino)
+    return destino
+
+
+def reducir(img: Image.Image, lado: int) -> Image.Image:
+    """Cuadrado de ``lado`` pixeles con buen filtro (reduce primero a saltos enteros: rapido y nitido)."""
+    w, h = img.size
+    if w != h:
+        q = min(w, h)
+        img = img.crop(((w - q) // 2, 0, (w - q) // 2 + q, q))
+    f = img.size[0] // (lado * 2)
+    if f >= 2:
+        img = img.reduce(f)
+    return img.resize((lado, lado), Image.LANCZOS) if img.size[0] != lado else img.copy()
+
+
+def recorte_imagen(img: Image.Image, lado: int = 512) -> Image.Image:
+    """El personaje de una imagen sin su fondo (RGBA): la «pegatina» del avatar."""
+    sq = cuadrado(img, lado).convert("RGBA")
+    m = mascara(sq)
+    if m.mean() >= 0.999:   # no se separa del fondo: ovalo suave
+        ov = Image.new("L", (lado, lado), 0)
+        ImageDraw.Draw(ov).ellipse([lado * 0.06, lado * 0.04, lado * 0.94, lado * 1.1], fill=255)
+        sq.putalpha(ov.filter(ImageFilter.GaussianBlur(lado / 40)))
+    else:
+        sq.putalpha(Image.fromarray((m * 255).astype(np.uint8)))
+    return sq
+
+
+# momento de cada clip que mejor lo resume (fraccion de la duracion)
+MOMENTO = {"waking": 0.55, "idle": 0.3, "connecting": 0.3, "working": 0.42, "waiting_for_subagents": 0.42,
+           "making_something": 0.5, "milestone_level_up": 0.3}
+
+
+def fotograma_estado(aspecto: dict, estado: str, lado: int = 192, transparente: bool = False) -> Image.Image:
+    """Un fotograma representativo del estado (para las miniaturas de cada estado)."""
+    return pintar(aspecto, estado, DUR * MOMENTO.get(estado, 0.3), lado, transparente=transparente)
+
+
+def fotograma_de_clip(ruta: Path, fraccion: float = 0.35) -> Image.Image | None:
+    """Un fotograma de un clip ya hecho (GIF/WebP con Pillow; MP4 con ffmpeg si lo hay)."""
+    try:
+        im = Image.open(ruta)
+        n = getattr(im, "n_frames", 1)
+        im.seek(min(n - 1, int(n * fraccion)))
+        return im.convert("RGB")
+    except Exception:  # noqa: BLE001
+        pass
+    ff = ffmpeg()
+    if not ff:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "f.png"
+        try:
+            subprocess.run([ff, "-y", "-loglevel", "error", "-ss", f"{DUR * fraccion:.2f}", "-i", str(ruta),
+                            "-frames:v", "1", str(out)], capture_output=True, timeout=60)
+            return Image.open(out).convert("RGB") if out.exists() else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+
+def _fuente(tam: int):
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(tam)
+    except TypeError:   # Pillow antiguo
+        return ImageFont.load_default()
+
+
+def hoja(fichas: list[tuple[Image.Image, str, str]], lado: int = 192, columnas: int = 0,
+         titulo: str = "") -> Image.Image:
+    """Hoja de miniaturas: cada ficha es (imagen, nombre, color). Fondo claro, nombre debajo y un filete del color."""
+    n = max(1, len(fichas))
+    columnas = columnas or min(6, max(2, math.ceil(math.sqrt(n * 1.4))))
+    filas = math.ceil(n / columnas)
+    m, pie, cab = max(12, lado // 12), max(26, lado // 6), (max(34, lado // 4) if titulo else 0)
+    W = columnas * (lado + m) + m
+    H = cab + filas * (lado + pie + m) + m
+    out = Image.new("RGB", (W, H), "#f4f1ea")
+    d = ImageDraw.Draw(out)
+    f, ft = _fuente(max(12, lado // 11)), _fuente(max(16, lado // 7))
+    if titulo:
+        d.text((m, m // 2 + 4), titulo, fill="#2a2f3a", font=ft)
+    for i, (img, nombre, color) in enumerate(fichas):
+        x = m + (i % columnas) * (lado + m)
+        y = cab + m + (i // columnas) * (lado + pie + m)
+        d.rounded_rectangle([x - 3, y - 3, x + lado + 3, y + lado + pie], radius=10, fill="#ffffff",
+                            outline="#e2ddd2")
+        ficha = reducir(img.convert("RGBA"), lado)
+        fondo = Image.new("RGBA", ficha.size, _rgba(tono(color or "#00f0ff", 0.82)))
+        fondo.alpha_composite(ficha)
+        out.paste(fondo.convert("RGB"), (x, y))
+        d.rectangle([x, y + lado, x + lado, y + lado + 3], fill=color or "#00f0ff")
+        texto = (nombre or "")[:22]
+        try:
+            tw = d.textlength(texto, font=f)
+        except Exception:  # noqa: BLE001
+            tw = len(texto) * lado / 18
+        d.text((x + (lado - tw) / 2, y + lado + 7), texto, fill="#2a2f3a", font=f)
+    return out
+
+
 def ffmpeg() -> str | None:
     return shutil.which("ffmpeg")
 

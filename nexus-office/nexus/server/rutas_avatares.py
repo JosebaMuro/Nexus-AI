@@ -1,5 +1,6 @@
 """Rutas de los avatares animados con formato Muse (nexus/avatares_muse.py): lista con el avatar de cada agente,
-ficheros (los clips que faltan se generan al pedirlos), crear, importar, exportar, editar y asignar.
+ficheros (los clips que faltan se generan al pedirlos), miniaturas (de cada avatar, de cada estado, recortadas sin
+fondo, en ZIP o en una hoja), crear, importar, exportar, editar y asignar.
 
 Son ajustes de aspecto: cualquier usuario de la oficina los puede cambiar (en la 4.7.0 pedian modo administrador y
 no se veia como asignar un avatar a cada agente). Solo importar desde una carpeta del equipo lo pide."""
@@ -43,7 +44,7 @@ def registrar(app, S, require_admin) -> None:
             "ia": s.config.get("avatares_animados.ia", "") or "", "yo": s.config.get("avatares_animados.yo", "") or "",
             "estados": M.ESTADOS, "etiquetas": M.ETIQUETAS, "respaldo": M.RESPALDO, "formato": formato(),
             "conjuntos": M.R.CONJUNTOS, "pieles": M.R.PIELES, "pelos": M.R.PELOS,
-            "ffmpeg": bool(M.R.ffmpeg()),
+            "ffmpeg": bool(M.R.ffmpeg()), "miniaturas": True,
         }
 
     async def hilo(fn, *a):
@@ -117,6 +118,64 @@ def registrar(app, S, require_admin) -> None:
     async def av_asignar(avatar: str = Body(""), quien: str = Body(...)):
         await hilo(_asignar, avatar, quien)
         return await asyncio.to_thread(estado)
+
+    def _seleccion(ids: str, agentes: bool) -> tuple[list[str], dict, dict]:
+        """Avatares de una lista de ids o, con ``agentes``, el de cada agente con su nombre y su color."""
+        if agentes or not ids:
+            orden, nombres, colores = [], {}, {}
+            for ag in S().agents.list():
+                a = M.avatar_de_agente(ag)
+                if a and a["id"] not in nombres:
+                    orden.append(a["id"])
+                    nombres[a["id"]], colores[a["id"]] = ag.name, ag.color
+            if not agentes:   # sin ids ni agentes: todos los avatares
+                orden += [a["id"] for a in M.lista() if a["id"] not in nombres]
+            return orden, nombres, colores
+        return [i for i in ids.split(",") if M.id_valido(i)], {}, {}
+
+    @app.get("/api/avatares-animados/miniaturas.zip")
+    async def av_miniaturas_zip(ids: str = "", agentes: bool = False, lado: int = 256):
+        """ZIP con las miniaturas (PNG) de los avatares elegidos, de los agentes o de todos, y una hoja con todas."""
+        orden, nombres, colores = await asyncio.to_thread(_seleccion, ids, agentes)
+        if not orden:
+            raise HTTPException(404, "No hay avatares")
+        datos = await hilo(M.zip_miniaturas, orden, max(48, min(512, lado)), nombres, colores)
+        nombre = "miniaturas-agentes.zip" if agentes else "miniaturas-avatares.zip"
+        return Response(datos, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+    @app.get("/api/avatares-animados/hoja.png")
+    async def av_hoja(ids: str = "", agentes: bool = True, lado: int = 192, recorte: bool = True):
+        """Hoja con la miniatura de cada agente (o de los avatares elegidos) y su nombre."""
+        def hacer():
+            orden, nombres, colores = _seleccion(ids, agentes)
+            fichas = []
+            for aid in orden:
+                p = M.miniatura(aid, 512 if recorte else 256, recorte=recorte, formato="png")
+                a = M.cargar(aid) or {}
+                if p:
+                    fichas.append((M.Image.open(p), nombres.get(aid) or a.get("name", aid),
+                                   colores.get(aid) or (a.get("aspecto") or {}).get("fondo", "#00f0ff")))
+            if not fichas:
+                raise KeyError("ninguno")
+            return M.R.png(M.R.hoja(fichas, max(64, min(384, lado)), titulo="Agente IA · avatares"))
+        datos = await hilo(hacer)
+        return Response(datos, media_type="image/png", headers={"Content-Disposition": 'inline; filename="hoja.png"'})
+
+    @app.get("/api/avatares-animados/{aid}/miniatura")
+    async def av_miniatura(aid: str, lado: int = 96, estado: str = "", recorte: bool = False, formato: str = "",
+                           descargar: bool = False):
+        p = await hilo(M.miniatura, aid, lado, estado, recorte, formato)
+        if p is None or not p.exists():
+            raise HTTPException(404, "No hay imagen para la miniatura")
+        cab = {"Cache-Control": "public, max-age=86400"}
+        if descargar:
+            cab["Content-Disposition"] = f'attachment; filename="{aid}-{p.name}"'
+        return FileResponse(p, media_type=TIPOS.get(p.suffix, "image/png"), headers=cab)
+
+    @app.post("/api/avatares-animados/{aid}/miniaturas")
+    async def av_hacer_miniaturas(aid: str):
+        return {"avatar": await hilo(M.miniaturas, aid)}
 
     @app.get("/api/avatares-animados/{aid}/exportar")
     async def av_exportar(aid: str):
