@@ -13,6 +13,14 @@
   la cabeza se busca arriba de la silueta.
 - La app Kotlin tampoco manda la cara recortada al salón.
 
+### Importar grafos de conocimiento desde la Biblioteca
+
+- En **NÚCLEO > Biblioteca RAG**, junto a «Importar conocimiento de dominio (.zip)», está el botón **IMPORTAR GRAFO
+  DE CONOCIMIENTO**: un grafo en cualquier formato (JSON, CSV de nodos y aristas, Excel, GraphML, GEXF, GML, DOT,
+  RDF/Turtle, Cypher, Mermaid, SQLite, ZIP…), uno o varios ficheros a la vez. El formato se reconoce por el contenido
+  y lo importado se fusiona con lo que ya sabe, en el grafo general o en el del agente elegido en «Importar en».
+  Antes solo se podía desde el gestor de conocimiento, más abajo. Igual en la app Kotlin.
+
 ## Agente IA 4.9.0: miniaturas de los avatares y un salón más real (2026-12-29)
 
 ### Miniaturas
