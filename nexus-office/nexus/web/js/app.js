@@ -945,6 +945,16 @@
     const r = await api("/api/rag/domain-knowledge/import", { body: fd });
     toast(`Conocimiento importado en ${r.agent || "general"}: ${r.graph.nodes} nodos y ${r.rag_chunks} fragmentos`); loadRag();
   });
+  // grafo de conocimiento de cualquier formato (el mismo importador que el gestor de conocimiento), al grafo de «Importar en»
+  $("#rag-graph-import").onclick = () => $("#rag-graph-file").click();
+  $("#rag-graph-file").onchange = guard(async (e) => {
+    const files = [...e.target.files]; e.target.value = "";
+    if (!files.length) return;
+    const fd = new FormData(); files.forEach((f) => fd.append("files", f)); fd.append("target", ragTarget());
+    const j = await api("/api/kg/import", { body: fd });
+    if (window.NexusKG) NexusKG.onJob(j);   // avisa al terminar (al momento o por el websocket) y refresca el grafo
+    if (j.status !== "completado") toast(`Importando ${files.length > 1 ? files.length + " ficheros" : files[0].name} en ${ragTarget() || "general"}…`);
+  });
   const ragDrop = $("#rag-drop");
   ragDrop.onclick = () => $("#rag-file").click();
   ragDrop.ondragover = (e) => { e.preventDefault(); ragDrop.classList.add("over"); }; ragDrop.ondragleave = () => ragDrop.classList.remove("over");
