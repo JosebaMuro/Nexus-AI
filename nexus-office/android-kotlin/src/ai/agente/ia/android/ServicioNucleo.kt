@@ -46,11 +46,10 @@ class ServicioNucleo : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACCION_PARAR -> { parar(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
-            ACCION_REINICIAR -> parar()
         }
         primerPlano()
         gpsFondo()
-        arrancar()
+        if (intent?.action == ACCION_REINICIAR) { parar(); arrancar(forzar = true) } else arrancar()
         return START_STICKY
     }
 
@@ -68,14 +67,22 @@ class ServicioNucleo : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
     }
 
-    @Synchronized
-    private fun arrancar() {
-        if (nucleo != null || estado == "arrancando") return
+    /*
+     * Arrancar y parar van en un solo hilo, en orden: antes, «Reintentar» o «Reiniciar» mientras el nucleo aun
+     * arrancaba (o tras un fallo al abrir el puerto) dejaba el anterior vivo y creaba otro, y quedaban dos o mas
+     * nucleos con su Mundo y su agente de bolsa pidiendo lo mismo a la vez (lineas repetidas en el registro).
+     */
+    private val cola = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "agente-arranque") }
+
+    private fun arrancar(forzar: Boolean = false) {
+        if (!forzar && (nucleo != null || estado == "arrancando")) return
         estado = "arrancando"
         Registro.aSistema = { nivel, m -> if (nivel.startsWith("ERROR")) android.util.Log.e("AgenteIA", m) else android.util.Log.i("AgenteIA", m) }
-        Thread({
+        cola.execute {
+            if (nucleo != null) { estado = "listo"; return@execute }
+            var n: Nucleo? = null
             try {
-                val n = Nucleo(PlataformaAndroid(applicationContext))
+                n = Nucleo(PlataformaAndroid(applicationContext))
                 n.arrancar(n.config.texto("server.host", "127.0.0.1"), PUERTO)   // 0.0.0.0 si se abre a la red local
                 nucleo = n
                 estado = "listo"
@@ -84,17 +91,20 @@ class ServicioNucleo : Service() {
                 }
             } catch (e: Throwable) {
                 android.util.Log.e("AgenteIA", "No arranca el nucleo", e)
+                try { n?.parar() } catch (_: Throwable) {}   // que no quede medio nucleo con sus hilos de fondo
                 estado = "error:${e.javaClass.simpleName}: ${e.message}"
             }
-        }, "agente-arranque").start()
+        }
     }
 
-    @Synchronized
+    /** Se encola detras de un arranque en curso: para el nucleo que este creando, no lo deja huerfano. */
     private fun parar() {
-        try { nucleo?.parar() } catch (_: Exception) {}
-        nucleo = null
-        estado = "parado"
-        if (bloqueo?.isHeld == true) bloqueo?.release()
+        cola.execute {
+            try { nucleo?.parar() } catch (_: Exception) {}
+            nucleo = null
+            if (estado != "arrancando") estado = "parado"
+            if (bloqueo?.isHeld == true) bloqueo?.release()
+        }
     }
 
     /** GPS en segundo plano: solo si el usuario lo activo y dio «Permitir siempre». */

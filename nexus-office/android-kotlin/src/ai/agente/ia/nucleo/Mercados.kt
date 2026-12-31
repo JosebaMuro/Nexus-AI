@@ -419,6 +419,32 @@ class Mercados(val n: Nucleo) {
         val OPS = mapOf("mayor" to "greater", ">" to "greater", "menor" to "less", "<" to "less", "igual" to "equal", "=" to "equal", "==" to "equal", "mayor_igual" to "egreater",
             ">=" to "egreater", "menor_igual" to "eless", "<=" to "eless", "entre" to "in_range", "distinto" to "nequal", "!=" to "nequal", "contiene" to "match")
 
+        private val ISO_FECHA = Regex("\\d{4}-\\d{2}-\\d{2}")
+        /** Ultimo y penultimo valor de cada columna de un CSV de series (fecha en la primera columna, en orden de fecha). */
+        fun leerSeries(texto: String, fecha: Regex): Pair<HashMap<String, Pair<String, Double>>, HashMap<String, Double>> {
+            val lineas = texto.lines().filter { it.isNotBlank() }
+            val ultimo = HashMap<String, Pair<String, Double>>(); val previo = HashMap<String, Double>()
+            if (lineas.size < 2) return ultimo to previo
+            val cab = lineas[0].split(",").map { it.trim().trim('"') }
+            for (l in lineas.drop(1).filter { fecha.containsMatchIn(it.substringBefore(',')) }.sortedBy { it.substringBefore(',') }) {
+                val c = l.split(","); for (i in 1 until min(c.size, cab.size)) { val x = numero(c[i]) ?: continue; ultimo[cab[i]]?.let { previo[cab[i]] = it.second }; ultimo[cab[i]] = c[0] to x }
+            }
+            return ultimo to previo
+        }
+        private val TESORO = mapOf("1 Mo" to "DGS1MO", "3 Mo" to "DGS3MO", "6 Mo" to "DGS6MO", "1 Yr" to "DGS1", "2 Yr" to "DGS2", "5 Yr" to "DGS5", "10 Yr" to "DGS10", "30 Yr" to "DGS30")
+        /** CSV del Tesoro (MM/DD/AAAA y columnas «2 Yr») con las fechas y los nombres de serie de FRED. */
+        fun tesoroAFred(texto: String): String {
+            val lineas = texto.lines().filter { it.isNotBlank() }; if (lineas.isEmpty()) return ""
+            val cab = lineas[0].split(",").map { it.trim().trim('"') }
+            val cols = cab.indices.filter { it == 0 || cab[it] in TESORO }
+            val out = StringBuilder("DATE," + cols.drop(1).joinToString(",") { TESORO.getValue(cab[it]) })
+            for (l in lineas.drop(1)) {
+                val c = l.split(","); val f = Regex("(\\d{2})/(\\d{2})/(\\d{4})").matchEntire(c[0].trim()) ?: continue
+                out.append("\n${f.groupValues[3]}-${f.groupValues[1]}-${f.groupValues[2]}," + cols.drop(1).joinToString(",") { c.getOrElse(it) { "" } })
+            }
+            return out.toString()
+        }
+
         fun paisDeSimbolo(s0: String): String {
             val s = s0.uppercase(); INDICES[s]?.let { return it.second }
             for ((suf, b) in BOLSAS) if (s.endsWith(suf)) return b[2]
@@ -442,18 +468,29 @@ class Mercados(val n: Nucleo) {
     val procedencia = ConcurrentHashMap<String, JSONObject>()
     private val datos = DatosMercado(20.0)
 
-    fun <T : Any> conCache(clave: String, ttl: Double, fn: () -> T): T {
+    private val cerrojos = ConcurrentHashMap<String, Any>()
+    private val fallos = ConcurrentHashMap<String, Pair<Double, Exception>>()   // clave -> (cuando, error) para no repetir en seguida
+
+    /**
+     * Dato de cache si es reciente; si la fuente falla, el ultimo bueno (marcado como antiguo). Una sola peticion a
+     * la vez por clave (las demas esperan y usan su resultado) y, si falla sin dato previo, el mismo error durante
+     * un rato en vez de volver a pedirlo (la terminal de bolsa, el agente y Mundo piden lo mismo a la vez).
+     */
+    fun <T : Any> conCache(clave: String, ttl: Double, fn: () -> T): T { synchronized(cerrojos.getOrPut(clave) { Any() }) {
         val ya = ahora(); val prev = cache[clave]
         @Suppress("UNCHECKED_CAST") if (prev != null && ya - prev.first < ttl) return prev.second as T
+        fallos[clave]?.let { (t, e) -> if (prev == null && ya - t < min(ttl, 120.0)) throw e }
         val v = try { fn() } catch (e: Exception) {
+            fallos[clave] = ya to e
             @Suppress("UNCHECKED_CAST") if (prev != null) { procedencia[clave] = jo("de_cache" to true, "ts" to prev.first, "motivo" to (e.message ?: "").take(120)); return prev.second as T }
             throw e
         }
+        fallos.remove(clave)
         cache[clave] = ya to v
         if (cache.size > 600) cache.entries.sortedBy { it.value.first }.take(200).forEach { cache.remove(it.key) }
         procedencia[clave] = jo("de_cache" to false, "ts" to ya)
         return v
-    }
+    } }
     private fun vacio(v: Any?) = v == null || (v is JSONArray && v.length() == 0) || (v is JSONObject && v.length() == 0) || (v is Collection<*> && v.isEmpty()) || (v is Map<*, *> && v.isEmpty())
     fun cadena(clave: String, ttl: Double, pasos: List<Pair<String, () -> Any?>>): Pair<String, Any> = conCache(clave, ttl) {
         val errores = ArrayList<String>()
@@ -465,7 +502,10 @@ class Mercados(val n: Nucleo) {
     }
 
     private fun get(url: String, params: Map<String, Any?> = emptyMap(), cab: Map<String, String> = emptyMap(), timeout: Int = 12000): Red.Resp {
-        val r = Red.pedir(url, params = params, cabeceras = mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9,es;q=0.8") + cab, timeoutMs = timeout)
+        try { Red.Freno.comprobar(url) } catch (e: Red.EnPausa) { throw SinDatos(e.message ?: "en pausa") }
+        val r = try { Red.pedir(url, params = params, cabeceras = mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9,es;q=0.8") + cab, timeoutMs = timeout) }
+            catch (e: java.net.SocketTimeoutException) { Red.Freno.sinRespuesta(url, "sin respuesta"); throw SinDatos("${java.net.URI(url).host} no ha respondido a tiempo") }
+        Red.Freno.anotar(url, r)
         if (r.codigo >= 400) throw SinDatos("HTTP ${r.codigo} de ${java.net.URI(url).host}")
         return r
     }
@@ -668,17 +708,39 @@ class Mercados(val n: Nucleo) {
                     "cambio_24h_pct" to numero(x.opt("priceChangePercent")), "volumen_24h" to numero(x.opt("quoteVolume"))) }), "dominancia" to JSONObject()) }))
         return JSONObject((v as JSONObject).toString()).put("fuente", f)
     }
+    /**
+     * Curva de tipos del Tesoro de EE. UU. y VIX: FRED (sin clave) y, si FRED no responde (le pasa a menudo desde
+     * redes moviles), el CSV diario del propio Tesoro con el VIX de la cadena de cotizaciones.
+     */
     fun macro(): JSONObject = conCache("macro", 3600.0) {
-        val ids = CURVA.map { it.first } + "VIXCLS"
-        val texto = get("https://fred.stlouisfed.org/graph/fredgraph.csv", mapOf("id" to ids.joinToString(","), "cosd" to LocalDate.now().minusDays(45).toString()), timeout = 40000).texto
-        val lineas = texto.lines().filter { it.isNotBlank() }; if (lineas.size < 2) throw SinDatos("FRED sin datos")
-        val cab = lineas[0].split(","); val ultimo = HashMap<String, Pair<String, Double>>(); val previo = HashMap<String, Double>()
-        for (l in lineas.drop(1)) { val c = l.split(","); for (i in 1 until min(c.size, cab.size)) { val x = numero(c[i]) ?: continue; ultimo[cab[i]]?.let { previo[cab[i]] = it.second }; ultimo[cab[i]] = c[0] to x } }
+        val (ultimo, previo, fuente) = try { fred() } catch (e: Exception) {
+            try { tesoro() } catch (e2: Exception) { throw SinDatos("FRED: ${e.message}; Tesoro: ${e2.message}") }
+        }
+        if (fuente != "FRED" && "VIXCLS" !in ultimo) try {
+            val q = cotizacion("^VIX"); numero(q.opt("precio"))?.let { ultimo["VIXCLS"] = LocalDate.now().toString() to it }
+        } catch (_: Exception) {}
         val curva = CURVA.filter { it.first in ultimo }.map { (sid, nom, an) -> jo("plazo" to nom, "anios" to an, "tipo_pct" to ultimo[sid]!!.second, "fecha" to ultimo[sid]!!.first,
             "cambio" to (previo[sid]?.let { redondeo(ultimo[sid]!!.second - it, 3) } ?: JSONObject.NULL)) }
         val d2 = curva.firstOrNull { it.getDouble("anios") == 2.0 }?.getDouble("tipo_pct"); val d10 = curva.firstOrNull { it.getDouble("anios") == 10.0 }?.getDouble("tipo_pct")
         jo("curva" to JSONArray(curva), "diferencial_10a_2a" to (if (d2 != null && d10 != null) redondeo(d10 - d2, 3) else JSONObject.NULL),
-            "curva_invertida" to (d2 != null && d10 != null && d10 < d2), "vix" to (ultimo["VIXCLS"]?.second ?: JSONObject.NULL), "fuente" to "FRED")
+            "curva_invertida" to (d2 != null && d10 != null && d10 < d2), "vix" to (ultimo["VIXCLS"]?.second ?: JSONObject.NULL), "fuente" to fuente)
+    }
+    private fun fred(): Triple<HashMap<String, Pair<String, Double>>, HashMap<String, Double>, String> {
+        val ids = CURVA.map { it.first } + "VIXCLS"
+        val texto = get("https://fred.stlouisfed.org/graph/fredgraph.csv", mapOf("id" to ids.joinToString(","), "cosd" to LocalDate.now().minusDays(45).toString()), timeout = 25000).texto
+        val (u, p) = leerSeries(texto, ISO_FECHA); if (u.isEmpty()) throw SinDatos("FRED sin datos")
+        return Triple(u, p, "FRED")
+    }
+    private fun tesoro(): Triple<HashMap<String, Pair<String, Double>>, HashMap<String, Double>, String> {
+        val hoy = LocalDate.now(); var texto = ""
+        for (anio in listOf(hoy.year, hoy.year - 1)) {
+            val t = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/$anio/all",
+                mapOf("type" to "daily_treasury_yield_curve", "field_tdr_date_value" to "$anio", "page" to "", "_format" to "csv"), timeout = 20000).texto
+            texto = if (texto.isEmpty()) t else texto + "\n" + t.lines().drop(1).joinToString("\n")
+            if (texto.lines().count { it.isNotBlank() } >= 3) break
+        }
+        val (u, p) = leerSeries(tesoroAFred(texto), ISO_FECHA); if (u.isEmpty()) throw SinDatos("el Tesoro no ha dado datos")
+        return Triple(u, p, "Tesoro de EE. UU.")
     }
     private fun fechaIso(s: String): Double = try { java.time.OffsetDateTime.parse(s).toEpochSecond().toDouble() } catch (_: Exception) { 0.0 }
     fun calendario(pais: String = "", importancia: String = ""): List<JSONObject> {

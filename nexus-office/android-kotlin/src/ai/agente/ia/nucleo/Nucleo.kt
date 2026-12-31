@@ -148,6 +148,9 @@ class Nucleo(val plataforma: Plataforma) {
         try { motor.parar() } catch (_: Exception) {}
         try { termux.pararTodo() } catch (_: Exception) {}
         try { efesto.parar() } catch (_: Exception) {}
+        // los hilos de fondo tambien: si no, al reiniciar quedan dos Mundos y dos agentes de bolsa pidiendo a la vez
+        try { mundo.parar() } catch (_: Exception) {}
+        try { mesa.agente.detener() } catch (_: Exception) {}
         monitor.parar()
     }
 }
