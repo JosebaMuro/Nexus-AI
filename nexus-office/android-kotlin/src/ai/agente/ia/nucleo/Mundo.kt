@@ -40,8 +40,12 @@ class CtxMundo(val m: Mundo, val fuente: FuenteMundo) {
     fun paisesInteres() = m.paisesInteres()
     fun aviso(t: String) { avisos.add(t.take(200)) }
     fun texto(url: String, params: Map<String, Any?> = emptyMap(), topeMb: Double = 12.0, espera: Int = 25, cabeceras: Map<String, String> = emptyMap()): String {
-        val r = Red.pedir(url, params = params, cabeceras = mapOf("Accept" to "application/json, text/plain, */*", "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8") + cabeceras,
-            timeoutMs = espera * 1000 / 2, max = (topeMb * 1024 * 1024).toInt() + 1)
+        Red.Freno.comprobar(url)   // servidor en pausa por 429 o por no responder: ni se le pide
+        val r = try {
+            Red.pedir(url, params = params, cabeceras = mapOf("Accept" to "application/json, text/plain, */*", "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8") + cabeceras,
+                timeoutMs = espera * 1000 / 2, max = (topeMb * 1024 * 1024).toInt() + 1)
+        } catch (e: java.net.SocketTimeoutException) { Red.Freno.sinRespuesta(url, "sin respuesta"); throw e }
+        Red.Freno.anotar(url, r)
         val host = try { java.net.URL(r.url).host } catch (_: Exception) { url }
         if (r.codigo >= 400) throw RuntimeException("HTTP ${r.codigo} de $host")
         if (r.datos.size > topeMb * 1024 * 1024) throw RuntimeException("respuesta de más de ${topeMb.toInt()} MB de $host")
@@ -197,6 +201,26 @@ object Fuentes {
         r(it["guid"] ?: it["link"] ?: it["title"], "$tipo · alerta $nivelEs: ${it["title"] ?: ""}".take(240), sinHtml(it["description"], 300), pais, lat, lon,
             fecha(it["pubdate"] ?: it["fromdate"]), it["link"] ?: "", GDACS_NIVEL[nivel], jo("tipo" to tipo, "nivel" to nivel, "paises" to (it["country"] ?: "")))
     }
+
+    /** Eventos de la API de GDACS (GeoJSON de geteventlist/SEARCH), la que no bloquea su antibot. */
+    fun leerGdacsApi(d: JSONObject): List<JSONObject> = (d.optJSONArray("features") ?: JSONArray()).objetos().mapNotNull { f ->
+        val p = f.optJSONObject("properties") ?: return@mapNotNull null
+        if (p.optString("iscurrent", "true") == "false") return@mapNotNull null
+        val c = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: JSONArray()
+        val lon = if (c.length() >= 2) num(c.opt(0)) else null; val lat = if (c.length() >= 2) num(c.opt(1)) else null
+        val nivel = p.optString("alertlevel").lowercase()
+        val tipo = GDACS_TIPO[p.optString("eventtype").uppercase()] ?: p.optString("eventtype").ifEmpty { "Desastre" }
+        val nivelEs = mapOf("green" to "verde", "orange" to "naranja", "red" to "roja")[nivel] ?: nivel.ifEmpty { "?" }
+        val afectados = (p.optJSONArray("affectedcountries") ?: JSONArray()).objetos()
+        val pais = Paises.codigo(p.optString("iso3")).ifEmpty { afectados.firstOrNull()?.optString("iso2")?.let { Paises.codigo(it) } ?: "" }
+            .ifEmpty { if (lat != null) Paises.paisDe(lat, lon, 1.5) else "" }
+        val sev = p.optJSONObject("severitydata")?.optString("severitytext").orEmpty()
+        val url = p.optJSONObject("url")?.optString("report").orEmpty().ifEmpty { "https://www.gdacs.org/" }
+        r("${p.optString("eventtype")}${p.opt("eventid")}", "$tipo · alerta $nivelEs: ${p.optString("name").ifEmpty { p.optString("description") }}".take(240),
+            listOf(sinHtml(p.optString("htmldescription"), 300), sev).filter { it.isNotEmpty() }.distinct().joinToString(" · "), pais, lat, lon,
+            fecha(p.optString("datemodified").ifEmpty { p.optString("fromdate") }), url, GDACS_NIVEL[nivel],
+            jo("tipo" to tipo, "nivel" to nivel, "paises" to p.optString("country"), "desde" to p.optString("fromdate"), "hasta" to p.optString("todate")))
+    }.sortedWith(compareByDescending<JSONObject> { it.optDouble("valor", 0.0).let { v -> if (v.isNaN()) 0.0 else v } }.thenByDescending { it.optDouble("ts", 0.0).let { v -> if (v.isNaN()) 0.0 else v } })
 
     fun leerPerimetros(d: JSONObject): List<JSONObject> = (d.optJSONArray("features") ?: JSONArray()).objetos().map { f ->
         val a = f.optJSONObject("attributes") ?: f.optJSONObject("properties") ?: JSONObject()
@@ -418,6 +442,7 @@ class Mundo(val n: Nucleo) {
         private val GDELT_MU = Any()
         @Volatile private var gdeltUltima = 0.0
         private const val GDELT_PAUSA = 5.5
+        private const val GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
     }
 
     private val log = Log("mundo")
@@ -452,14 +477,15 @@ class Mundo(val n: Nucleo) {
     // ------------------------------------------------------------ fuentes
     private fun gdelt(ctx: CtxMundo, consulta: String, tema: String, nmax: Int = 75, plazo: String = "6h"): List<JSONObject> {
         val params = mapOf("query" to consulta, "mode" to "artlist", "format" to "json", "maxrecords" to "$nmax", "timespan" to plazo, "sort" to "datedesc")
-        for (intento in 0..1) synchronized(GDELT_MU) {
-            val espera = gdeltUltima + GDELT_PAUSA * (1 + intento) - ahora()
+        // una consulta cada 5,5 s entre todas las fuentes; si aun asi contesta 429, el freno lo deja en pausa
+        // (1, 2, 4... min) y las siguientes fuentes de GDELT ni lo intentan hasta que pase
+        synchronized(GDELT_MU) {
+            Red.Freno.comprobar(GDELT)
+            val espera = gdeltUltima + GDELT_PAUSA - ahora()
             if (espera > 0) Thread.sleep((espera * 1000).toLong())
-            try { return Fuentes.leerGdelt(ctx.obj("https://api.gdeltproject.org/api/v2/doc/doc", params), tema) }
-            catch (e: Exception) { if (intento > 0 || "429" !in (e.message ?: "")) throw e }
+            try { return Fuentes.leerGdelt(ctx.obj(GDELT, params), tema) }
             finally { gdeltUltima = ahora() }
         }
-        return emptyList()
     }
 
     private fun lugares(ctx: CtxMundo): List<JSONObject> {
@@ -497,8 +523,15 @@ class Mundo(val n: Nucleo) {
                 Fuentes.leerEonet(ctx.obj("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=20&limit=300")) },
             FuenteMundo("desastres", "Alertas de desastres", "sucesos", 900, 300, "GDACS (ONU y Comisión Europea)",
                 "Alertas verdes, naranjas y rojas de terremotos, ciclones, inundaciones, volcanes y sequías") { ctx ->
+                // la API JSON (sin «TS» en eventlist: con el contesta 204 vacio); el RSS (www.gdacs.org/xml/rss.xml) lo tapa un antibot que devuelve JavaScript
+                val hoy = java.time.LocalDate.now(ZoneOffset.UTC)
+                val api = try {
+                    Fuentes.leerGdacsApi(ctx.obj("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH", mapOf("eventlist" to "EQ;TC;FL;VO;DR;WF",
+                        "alertlevel" to "Green;Orange;Red", "fromDate" to hoy.minusDays(10).toString(), "toDate" to hoy.plusDays(1).toString())))
+                } catch (e: Exception) { ctx.aviso("API de GDACS: ${e.message}"); null }
+                if (api != null) return@FuenteMundo api
                 val t = ctx.texto("https://www.gdacs.org/xml/rss.xml"); val out = Fuentes.leerGdacs(t)
-                if (out.isEmpty() && "<rss" !in t.take(2000)) throw RuntimeException("GDACS no ha devuelto su RSS: «${Fuentes.sinHtml(t, 80)}»")
+                if (out.isEmpty() && "<rss" !in t.take(2000)) throw RuntimeException("GDACS no responde: su API ha fallado (${ctx.avisos.lastOrNull() ?: "?"}) y el RSS devuelve una página antibot")
                 out },
             FuenteMundo("perimetros_incendio", "Perímetros de incendios de Estados Unidos", "sucesos", 3600, 900, "WFIGS / NIFC",
                 "Superficie quemada y contención de los incendios activos", activa = false) { ctx ->
@@ -556,13 +589,16 @@ class Mundo(val n: Nucleo) {
                 "Titulares de las últimas horas sobre conflictos y protestas, por país nombrado", acumula = true) { ctx ->
                 gdelt(ctx, "(conflict OR airstrike OR \"military attack\" OR ceasefire OR protest OR coup)", "conflictos") },
             FuenteMundo("noticias_pais", "Noticias de tus países", "noticias", 1800, 600, "GDELT", "Titulares recientes de los medios de cada país de interés", acumula = true) { ctx ->
-                val out = ArrayList<JSONObject>(); var fallos = 0; val interes = ctx.paisesInteres().take(8)
-                for (p in interes) try {
-                    val nombre = Paises.nombre(p, "en").lowercase().replace(" ", "")
-                    for (x in gdelt(ctx, "sourcecountry:$nombre", "local", 30, "12h")) out.add(x.put("pais", p))
-                } catch (e: Exception) { fallos++; ctx.aviso("noticias de $p: ${e.message}") }
-                if (interes.isNotEmpty() && fallos == interes.size) throw RuntimeException("GDELT no ha respondido para ningún país")
-                out },
+                // una sola consulta con todos los paises (antes una por pais: 8 seguidas acababan en 429)
+                val interes = ctx.paisesInteres().take(8)
+                val nombres = interes.associateBy { Paises.nombre(it, "en").lowercase().replace(" ", "") }
+                val consulta = nombres.keys.joinToString(" OR ") { "sourcecountry:$it" }.let { if (nombres.size > 1) "($it)" else it }
+                val porPais = HashMap<String, Int>()
+                gdelt(ctx, consulta, "local", 250, "12h").mapNotNull { x ->
+                    val p = x.optJSONObject("datos")?.optString("pais_del_medio").orEmpty().takeIf { it in interes } ?: interes.singleOrNull() ?: return@mapNotNull null
+                    if ((porPais[p] ?: 0) >= 30) return@mapNotNull null
+                    porPais[p] = (porPais[p] ?: 0) + 1; x.put("pais", p)
+                } },
             FuenteMundo("camaras", "Cámaras públicas de tráfico", "camaras", 21600, 3600, "TfL y Fintraffic",
                 "Cámaras de Londres y de las carreteras de Finlandia con el enlace a su imagen", peso = "media", activa = false) { ctx ->
                 val out = ArrayList<JSONObject>(); val fallos = ArrayList<String>(); val cab = mapOf("Digitraffic-User" to "AgenteIA")
@@ -728,10 +764,11 @@ class Mundo(val n: Nucleo) {
         } else {
             db.ejecutar("INSERT OR REPLACE INTO estado(fuente, ultimo, ultimo_ok, registros, error, ms, fallos, avisos) VALUES(?,?,?,?,?,?,?,?)",
                 fid, t0, previo["ultimo_ok"], previo["registros"] ?: 0L, error, ms, previo.ent("fallos") + 1, avisos)
-            if (listOf("UnknownHost", "ConnectException", "SocketTimeout", "NoRouteToHost", "Network is unreachable").any { it in error }) {
+            if (listOf("UnknownHost", "ConnectException", "NoRouteToHost", "Network is unreachable").any { it in error }) {
                 fallosRed++; if (fallosRed >= 3) sinRedHasta = ahora() + 300
             }
-            log.info("Fuente $fid: $error")
+            // al registro solo el primer fallo o un error distinto: los reintentos iguales y las pausas del freno no
+            if (previo.txt("error") != error && "en pausa" !in error) log.info("Fuente $fid: $error")
         }
         val est = filaEstado(fid)
         try { n.difundir(jo("type" to "mundo", "fuente" to fid, "registros" to est["registros"], "error" to est["error"])) } catch (_: Exception) {}
@@ -776,14 +813,23 @@ class Mundo(val n: Nucleo) {
         }.map { it.id }
     }
 
-    fun ciclo(): List<String> { val ids = pendientes(); ids.forEach { fid -> grupo.submit { try { actualizar(fid) } catch (e: Exception) { log.aviso("$fid: ${e.message}") } } }; return ids }
+    fun ciclo(): List<String> { if (parado) return emptyList(); val ids = pendientes(); ids.forEach { fid -> grupo.submit { try { actualizar(fid) } catch (e: Exception) { log.aviso("$fid: ${e.message}") } } }; return ids }
+
+    @Volatile private var parado = false
+
+    /** Para el planificador y las peticiones en curso (al reiniciar el nucleo no deben quedar dos Mundos pidiendo). */
+    fun parar() {
+        parado = true
+        hilo?.interrupt(); hilo = null
+        grupo.shutdownNow()
+    }
 
     fun iniciar(retrasoS: Double = 25.0) {
-        if (hilo != null) return
+        if (hilo != null || parado) return
         hilo = Thread({
             try {
                 Thread.sleep((retrasoS * 1000).toLong())
-                while (true) { try { ciclo() } catch (e: Exception) { log.aviso("Planificador de Mundo: ${e.message}") }; Thread.sleep(10_000) }
+                while (!parado) { try { ciclo() } catch (e: Exception) { log.aviso("Planificador de Mundo: ${e.message}") }; Thread.sleep(10_000) }
             } catch (_: InterruptedException) {}
         }, "mundo-planificador").apply { isDaemon = true; start() }
     }

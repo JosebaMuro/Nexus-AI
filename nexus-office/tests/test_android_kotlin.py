@@ -71,6 +71,23 @@ def test_mundo_kotlin():
     ids_py = {f.id for f in fu.FUENTES}
     ids_kt = set(re.findall(r'FuenteMundo\("(\w+)"', kt))
     assert ids_py == ids_kt, ids_py ^ ids_kt
+    # GDACS por su API JSON (el RSS lo tapa un antibot) y GDELT en una sola consulta por todos los paises
+    assert "gdacsapi/api/events/geteventlist/SEARCH" in kt and "leerGdacsApi" in kt
+    assert 'joinToString(" OR ") { "sourcecountry:$it" }' in kt
+
+
+def test_freno_y_arranque_kotlin():
+    """Fuentes publicas con freno por servidor (429 y sin respuesta) y un solo nucleo aunque se reinicie."""
+    nucleo = RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "nucleo"
+    red = (nucleo / "Red.kt").read_text(encoding="utf-8")
+    assert "object Freno" in red and "retry-after" in red and '"Accept-Encoding", "gzip"' in red
+    assert "Red.Freno.comprobar(url)" in (nucleo / "Mundo.kt").read_text(encoding="utf-8")
+    merc = (nucleo / "Mercados.kt").read_text(encoding="utf-8")
+    assert "Red.Freno.comprobar(url)" in merc and "fun tesoroAFred" in merc
+    par = (nucleo / "Nucleo.kt").read_text(encoding="utf-8")
+    assert "mundo.parar()" in par and "mesa.agente.detener()" in par
+    serv = (RAIZ / "android-kotlin" / "src" / "ai" / "agente" / "ia" / "android" / "ServicioNucleo.kt").read_text(encoding="utf-8")
+    assert "newSingleThreadExecutor" in serv
 
 
 def test_terminal_kotlin():

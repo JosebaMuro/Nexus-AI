@@ -436,3 +436,52 @@ def test_gdacs_sin_rss_es_un_error_visible():
         def texto(self, url, **kw):
             return '﻿<?xml version="1.0"?><rss version="2.0"><channel><title>GDACS</title></channel></rss>'
     assert F._gdacs(Vacio()) == []
+
+
+def test_gdacs_usa_su_api_json():
+    """El RSS de GDACS lo tapa un antibot: se usa la API JSON (geteventlist/SEARCH) y el RSS queda de respaldo."""
+    from nexus.mundo import fuentes as F
+    api = {"type": "FeatureCollection", "features": [
+        {"geometry": {"type": "Point", "coordinates": [21.63, 36.69]},
+         "properties": {"eventtype": "EQ", "eventid": 1585320, "name": "Earthquake in Greece", "alertlevel": "Green",
+                        "iscurrent": "true", "iso3": "GRC", "country": "Greece", "fromdate": "2026-12-31T04:49:38",
+                        "datemodified": "2026-12-31T06:55:42", "htmldescription": "Green M 4.6 Earthquake in Greece",
+                        "url": {"report": "https://www.gdacs.org/report.aspx?eventid=1585320"},
+                        "severitydata": {"severitytext": "Magnitude 4.6M, Depth:10km"}}},
+        {"geometry": {"type": "Point", "coordinates": [-70.0, -30.0]},
+         "properties": {"eventtype": "TC", "eventid": 7, "name": "Cyclone X", "alertlevel": "Red", "iscurrent": "true",
+                        "affectedcountries": [{"iso2": "CL"}], "fromdate": "2026-12-30T00:00:00"}},
+        {"geometry": {"type": "Point", "coordinates": [0, 0]},
+         "properties": {"eventtype": "FL", "eventid": 9, "name": "Viejo", "alertlevel": "Orange", "iscurrent": "false"}}]}
+    pedidas = []
+
+    class Ctx:
+        def json(self, url, **kw):
+            pedidas.append((url, kw.get("params")))
+            return api
+
+        def texto(self, url, **kw):
+            raise AssertionError("no debe ir al RSS si la API responde")
+    r = F._gdacs(Ctx())
+    assert "gdacsapi" in pedidas[0][0] and "EQ" in pedidas[0][1]["eventlist"]
+    assert [x["uid"] for x in r] == ["TC7", "EQ1585320"]          # la roja primero; la que ya no sigue, fuera
+    assert r[1]["pais"] == "GR" and r[0]["pais"] == "CL" and r[1]["valor"] == 1
+    assert "Terremoto · alerta verde" in r[1]["titulo"] and "Magnitude 4.6M" in r[1]["detalle"]
+
+
+def test_noticias_pais_en_una_sola_consulta(monkeypatch):
+    """Una consulta a GDELT con todos los paises de interes (antes una por pais acababa en 429)."""
+    from nexus.mundo import fuentes as F
+    consultas = []
+
+    def gdelt(ctx, consulta, tema, n=75, plazo="6h"):
+        consultas.append(consulta)
+        return [{"titulo": f"t{i}", "pais": "", "datos": {"pais_del_medio": p}} for i, p in enumerate(["ES", "FR", "US", "ES"])]
+    monkeypatch.setattr(F, "_gdelt", gdelt)
+
+    class Ctx:
+        def paises_interes(self):
+            return ["ES", "FR"]
+    r = F._noticias_pais(Ctx())
+    assert len(consultas) == 1 and consultas[0].startswith("(sourcecountry:") and " OR " in consultas[0]
+    assert [x["pais"] for x in r] == ["ES", "FR", "ES"]           # lo de otros paises se descarta

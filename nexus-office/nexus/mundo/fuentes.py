@@ -221,12 +221,50 @@ def _leer_gdacs(texto: str) -> list[dict]:
     return out
 
 
+def _leer_gdacs_api(datos: dict) -> list[dict]:
+    """Eventos de la API de GDACS (GeoJSON de geteventlist/SEARCH)."""
+    out = []
+    for f in (datos or {}).get("features") or []:
+        p = f.get("properties") or {}
+        if str(p.get("iscurrent", "true")).lower() == "false":
+            continue
+        c = (f.get("geometry") or {}).get("coordinates") or []
+        lon, lat = (_num(c[0]), _num(c[1])) if len(c) >= 2 and not isinstance(c[0], list) else (None, None)
+        nivel = str(p.get("alertlevel") or "").lower()
+        tipo = _GDACS_TIPO.get(str(p.get("eventtype") or "").upper(), p.get("eventtype") or "Desastre")
+        afectados = p.get("affectedcountries") or []
+        pais = paises.codigo(p.get("iso3") or "") or (paises.codigo(afectados[0].get("iso2") or "") if afectados else "") or \
+            (paises.pais_de(lat, lon, margen=1.5) if lat is not None else "")
+        sev = ((p.get("severitydata") or {}).get("severitytext") or "").strip()
+        detalle = " · ".join(dict.fromkeys(x for x in (_sin_html(p.get("htmldescription") or "", 300), sev) if x))
+        out.append({"uid": f"{p.get('eventtype', '')}{p.get('eventid', '')}",
+                    "titulo": f"{tipo} · alerta {({'green': 'verde', 'orange': 'naranja', 'red': 'roja'}).get(nivel, nivel or '?')}: "
+                              f"{p.get('name') or p.get('description') or ''}"[:240],
+                    "detalle": detalle, "pais": pais, "lat": lat, "lon": lon,
+                    "ts": _fecha(p.get("datemodified") or p.get("fromdate")),
+                    "url": (p.get("url") or {}).get("report") or "https://www.gdacs.org/",
+                    "valor": _GDACS_NIVEL.get(nivel), "datos": {"tipo": tipo, "nivel": nivel, "paises": p.get("country") or "",
+                                                                "desde": p.get("fromdate"), "hasta": p.get("todate")}})
+    out.sort(key=lambda r: (r["valor"] or 0, r["ts"] or 0), reverse=True)
+    return out
+
+
 def _gdacs(ctx) -> list[dict]:
+    # primero la API JSON: el RSS (www.gdacs.org/xml/rss.xml) lo tapa a menudo un antibot que devuelve JavaScript
+    hoy = dt.datetime.now(dt.timezone.utc).date()
+    try:
+        return _leer_gdacs_api(ctx.json("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH", params={
+            "eventlist": "EQ;TC;FL;VO;DR;WF", "alertlevel": "Green;Orange;Red",
+            "fromDate": (hoy - dt.timedelta(days=10)).isoformat(), "toDate": (hoy + dt.timedelta(days=1)).isoformat()}))
+    except Exception as e:  # noqa: BLE001
+        fallo_api = str(e)[:120]
+        if hasattr(ctx, "aviso"):
+            ctx.aviso(f"API de GDACS: {fallo_api}")
     texto = ctx.texto("https://www.gdacs.org/xml/rss.xml")
     out = _leer_gdacs(texto)
     if not out and "<rss" not in texto[:2000]:
         # una pagina de error o de bloqueo con codigo 200 no debe pasar por «sin alertas»
-        raise RuntimeError(f"GDACS no ha devuelto su RSS: {_sin_html(texto, 80)!r}")
+        raise RuntimeError(f"GDACS no responde: su API ha fallado ({fallo_api}) y el RSS devuelve {_sin_html(texto, 80)!r}")
     return out
 
 
@@ -677,19 +715,24 @@ def _conflictos(ctx) -> list[dict]:
 
 
 def _noticias_pais(ctx) -> list[dict]:
-    out, fallos = [], 0
+    # una sola consulta con todos los paises (antes una por pais: ocho seguidas acababan en HTTP 429)
     interes = ctx.paises_interes()[:8]
-    for pais in interes:
-        try:   # _gdelt ya espera lo que pide GDELT entre consultas
-            nombre = paises.nombre(pais, "en").lower().replace(" ", "")
-            for r in _gdelt(ctx, f"sourcecountry:{nombre}", "local", n=30, plazo="12h"):
-                r["pais"] = pais
-                out.append(r)
-        except Exception as e:  # noqa: BLE001
-            fallos += 1
-            ctx.aviso(f"noticias de {pais}: {e}")
-    if interes and fallos == len(interes):
-        raise RuntimeError("GDELT no ha respondido para ningún país")
+    nombres = [paises.nombre(p, "en").lower().replace(" ", "") for p in interes]
+    consulta = " OR ".join(f"sourcecountry:{n}" for n in nombres)
+    if len(nombres) > 1:
+        consulta = f"({consulta})"
+    out, por_pais = [], {}
+    for r in _gdelt(ctx, consulta, "local", n=250, plazo="12h"):
+        p = (r.get("datos") or {}).get("pais_del_medio") or ""
+        if p not in interes:
+            if len(interes) != 1:
+                continue
+            p = interes[0]
+        if por_pais.get(p, 0) >= 30:
+            continue
+        por_pais[p] = por_pais.get(p, 0) + 1
+        r["pais"] = p
+        out.append(r)
     return out
 
 

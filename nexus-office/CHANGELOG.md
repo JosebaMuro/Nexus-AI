@@ -1,5 +1,24 @@
 # Cambios
 
+## Agente IA 4.9.2: las fuentes del Mundo vuelven a llegar y la app Kotlin no se duplica al reiniciar (2027-01-01)
+
+- **Alertas de desastres (GDACS)**: su RSS lo tapa ahora un antibot que devuelve una página de JavaScript. Se usa la
+  API de GDACS (las alertas en curso de los últimos diez días) y el RSS queda de respaldo. En las dos ediciones.
+- **Noticias de tus países (GDELT)**: una sola consulta con todos los países en vez de una por país, que acababan en
+  «HTTP 429» y «GDELT no ha respondido para ningún país». En las dos ediciones.
+- **App Kotlin**:
+  - Cada servidor tiene un **freno**: si contesta «demasiadas peticiones» (429) se respeta la espera que pide, y si
+    no responde se deja en pausa un rato, en vez de volver a pedirle cada pocos segundos (calendario económico,
+    resultados empresariales, tipos de interés).
+  - Las respuestas se piden comprimidas, como en el escritorio: sin eso Nasdaq y FRED se quedaban colgados.
+  - Si FRED no responde, la curva de tipos sale de los datos diarios del **Tesoro de EE. UU.** y el VIX de las
+    cotizaciones.
+  - Una misma consulta de mercado se pide una sola vez aunque la hagan a la vez la terminal, el agente y el Mundo.
+  - El registro apunta el primer fallo de cada fuente o un error nuevo, no cada reintento.
+  - **Reintentar o Reiniciar** mientras arrancaba dejaba el núcleo anterior vivo: quedaban dos o más con su Mundo y
+    su agente de bolsa pidiendo lo mismo (líneas repetidas y «listo» varias veces). Ahora arranca y para en orden y
+    al parar se detienen también el Mundo y el agente de bolsa.
+
 ## Agente IA 4.9.1: el salón genera cada personaje a partir de su avatar (2026-12-29)
 
 - En el salón y los despachos los personajes ya no llevan la **cara de la foto recortada y pegada** sobre un cuerpo
